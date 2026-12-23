@@ -1,0 +1,613 @@
+package cc.xdan.materialtv.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import cc.xdan.materialtv.data.AppRepository
+import cc.xdan.materialtv.data.ReleaseInfo
+import cc.xdan.materialtv.data.TvPlatformHelper
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import cc.xdan.materialtv.model.AppItem
+import cc.xdan.materialtv.model.ShelfIds
+import cc.xdan.materialtv.model.TvPlatform
+import cc.xdan.materialtv.model.WatchNextItem
+import cc.xdan.materialtv.ui.theme.Axes
+import cc.xdan.materialtv.ui.theme.emphasized
+import cc.xdan.materialtv.ui.theme.flex
+import cc.xdan.materialtv.ui.theme.reactive
+
+/** Simple expressive modal menu used for Hold Quick Actions and System menu. */
+@Composable
+fun MenuOverlay(
+    title: String,
+    subtitle: String? = null,
+    items: List<String>,
+    focusIdx: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AnimatedVisibility(true, enter = fadeIn() + scaleIn(initialScale = 0.96f), exit = fadeOut()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.64f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(min = 380.dp, max = 520.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(32.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 8.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall.emphasized(220f),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    subtitle?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
+                    items.forEachIndexed { idx, label ->
+                        val focused = idx == focusIdx
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pressBounce(LocalPressPulse.current, focused, depth = 0.96f)
+                                .focusEmphasis(focused, 18.dp, 22.dp, 1.03f)
+                                .clickable { onPick(idx) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                style = MaterialTheme.typography.titleMedium.flex(
+                                    Axes(wght = if (focused) 760f else 520f, wdth = if (focused) 104f else 98f, rond = 100f),
+                                ),
+                                color = if (focused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive shelf ordering & visibility overlay.
+ * Up/Down selects shelf, Left/Right moves up/down in order, OK toggles visibility.
+ */
+@Composable
+fun ShelfOrderOverlay(
+    shelfOrder: List<String>,
+    hiddenShelves: Set<String>,
+    focusIdx: Int,
+    onToggle: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.68f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 460.dp, max = 560.dp)
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(32.dp),
+            color = cs.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Shelf order",
+                    style = MaterialTheme.typography.headlineSmall.emphasized(220f),
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = "Left / Right to reorder · OK to toggle",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                shelfOrder.forEachIndexed { idx, id ->
+                    val focused = idx == focusIdx
+                    val hidden = id in hiddenShelves
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusEmphasis(focused, 16.dp, 20.dp, 1.02f)
+                            .clickable { onToggle(id) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (focused) cs.primaryContainer else cs.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${idx + 1}.  ${ShelfIds.labelFor(id)}",
+                                style = MaterialTheme.typography.titleMedium.flex(
+                                    Axes(wght = if (focused) 740f else 540f, rond = 90f),
+                                ),
+                                color = if (hidden) cs.onSurfaceVariant.copy(alpha = 0.55f)
+                                else if (focused) cs.onPrimaryContainer else cs.onSurface,
+                            )
+                            Icon(
+                                imageVector = if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                tint = if (hidden) cs.onSurfaceVariant.copy(alpha = 0.55f) else cs.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * First-run TV setup & manufacturer workaround assistant.
+ */
+@Composable
+fun OnboardingOverlay(
+    selectedPlatform: TvPlatform,
+    detectedSummary: String,
+    themeLabel: String,
+    themeSwatchArgb: Long?,
+    accessibilityActive: Boolean,
+    focusIdx: Int,
+    onAction: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val guidance = TvPlatformHelper.guidanceFor(selectedPlatform)
+    val actions = listOf(
+        "Device: ${selectedPlatform.label}",
+        "Theme: $themeLabel",
+        if (accessibilityActive) "Accessibility Override: Active" else "Open Accessibility Settings",
+        "Open Default Home Selector",
+        "App Info (Restricted Settings)",
+        "Done",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.surface.copy(alpha = 0.96f))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(min = 560.dp, max = 720.dp),
+            shape = RoundedCornerShape(30.dp),
+            color = cs.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "TV Setup",
+                        style = MaterialTheme.typography.headlineSmall.emphasized(240f),
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = detectedSummary,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.primary,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = guidance.recommendation,
+                            style = MaterialTheme.typography.titleSmall.flex(Axes(wght = 740f, rond = 90f)),
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = guidance.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                actions.forEachIndexed { idx, label ->
+                    val focused = idx == focusIdx
+                    val isDone = idx == actions.lastIndex
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressBounce(LocalPressPulse.current, focused, depth = 0.97f)
+                            .focusEmphasis(focused, 16.dp, 20.dp, 1.02f)
+                            .clickable { onAction(idx) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = when {
+                            focused && isDone -> cs.primary
+                            focused -> cs.secondaryContainer
+                            isDone -> cs.primaryContainer
+                            else -> cs.surfaceContainerHigh
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleSmall.flex(
+                                    Axes(wght = if (focused || isDone) 740f else 540f, rond = 100f),
+                                ),
+                                color = when {
+                                    focused && isDone -> cs.onPrimary
+                                    focused -> cs.onSecondaryContainer
+                                    isDone -> cs.onPrimaryContainer
+                                    else -> cs.onSurface
+                                },
+                            )
+                            if (idx == 1 && themeSwatchArgb != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(Color(themeSwatchArgb)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Auto-update prompt overlay for GitHub Releases. */
+@Composable
+fun UpdateOverlay(
+    release: ReleaseInfo,
+    isDownloading: Boolean,
+    progress: Float,
+    focusIdx: Int,
+    onAction: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val sizeLabel = if (release.apkSizeBytes > 0L) {
+        " · %.1f MB".format(release.apkSizeBytes / (1024f * 1024f))
+    } else ""
+    val actions = listOf(
+        if (isDownloading) "Downloading… ${(progress * 100).toInt()}%" else "Download & Install",
+        "Later",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.68f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 440.dp, max = 580.dp)
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(30.dp),
+            color = cs.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Update available",
+                    style = MaterialTheme.typography.headlineSmall.emphasized(220f),
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = "${release.tagName}$sizeLabel",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.primary,
+                )
+                if (release.notes.isNotBlank()) {
+                    Text(
+                        text = release.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isDownloading) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = cs.primary,
+                        trackColor = cs.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                }
+                actions.forEachIndexed { idx, label ->
+                    val focused = idx == focusIdx
+                    val isPrimary = idx == 0
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusEmphasis(focused, 16.dp, 20.dp, 1.02f)
+                            .clickable(enabled = !isDownloading || idx == 1) { onAction(idx) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = when {
+                            focused && isPrimary -> cs.primary
+                            focused -> cs.secondaryContainer
+                            isPrimary -> cs.primaryContainer
+                            else -> cs.surfaceContainerHigh
+                        },
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.titleSmall.flex(Axes(wght = 740f, rond = 100f)),
+                            color = when {
+                                focused && isPrimary -> cs.onPrimary
+                                focused -> cs.onSecondaryContainer
+                                isPrimary -> cs.onPrimaryContainer
+                                else -> cs.onSurface
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 10-foot on-screen keyboard overlay ported from Material-Frontend's RenameOverlay. */
+@Composable
+fun TextInputOverlay(
+    heading: String,
+    text: String,
+    keys: List<List<String>>,
+    kr: Int,
+    kc: Int,
+    onKeyClick: (Int, Int) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .padding(horizontal = 64.dp, vertical = 56.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Text(heading, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = text + "▏",
+                style = MaterialTheme.typography.displaySmall.emphasized(220f),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                keys.forEachIndexed { r, rowKeys ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowKeys.forEachIndexed { c, k ->
+                            val f = r == kr && c == kc
+                            val w = when {
+                                k.length > 3 -> 124.dp
+                                k.length > 1 -> 88.dp
+                                else -> 56.dp
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(width = w, height = 54.dp)
+                                    .pressBounce(LocalPressPulse.current, f, depth = 0.88f)
+                                    .focusEmphasis(f, 24.dp, 14.dp, 1.08f)
+                                    .background(
+                                        when {
+                                            f -> MaterialTheme.colorScheme.primaryContainer
+                                            k == "SAVE" || k == "DONE" -> MaterialTheme.colorScheme.tertiaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                    )
+                                    .clickable { onKeyClick(r, c) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = k,
+                                    style = MaterialTheme.typography.titleMedium.reactive(f) {
+                                        copy(wght = 860f, wdth = 112f, rond = 100f)
+                                    },
+                                    color = if (f) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+sealed interface SearchHit {
+    data class App(val item: AppItem) : SearchHit
+    data class Watch(val item: WatchNextItem) : SearchHit
+}
+
+@Composable
+fun SearchOverlay(
+    appRepo: AppRepository,
+    query: String,
+    keys: List<List<String>>,
+    kr: Int,
+    kc: Int,
+    inResults: Boolean,
+    resultIdx: Int,
+    results: List<SearchHit>,
+    onKeyClick: (Int, Int) -> Unit,
+    onResultClick: (SearchHit) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .padding(horizontal = 56.dp, vertical = 48.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .width(680.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text("Search", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = (if (query.isEmpty()) "Type…" else query) + "▏",
+                style = MaterialTheme.typography.displaySmall.emphasized(200f),
+                color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                keys.forEachIndexed { r, rowKeys ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowKeys.forEachIndexed { c, k ->
+                            val f = !inResults && r == kr && c == kc
+                            val w = if (k.length > 2) 118.dp else 52.dp
+                            Box(
+                                modifier = Modifier
+                                    .size(width = w, height = 50.dp)
+                                    .focusEmphasis(f, 22.dp, 14.dp, 1.08f)
+                                    .background(if (f) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable { onKeyClick(r, c) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = k,
+                                    style = MaterialTheme.typography.titleSmall.flex(Axes(wght = if (f) 800f else 560f, rond = 100f)),
+                                    color = if (f) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .width(420.dp)
+                .padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "${results.size}",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            results.take(7).forEachIndexed { idx, hit ->
+                val f = inResults && idx == resultIdx
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusEmphasis(f, 18.dp, 20.dp, 1.03f)
+                        .background(if (f) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                        .clickable { onResultClick(hit) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    when (hit) {
+                        is SearchHit.App -> {
+                            val icon = rememberAppIcon(appRepo, hit.item)
+                            if (icon != null) {
+                                Image(icon, hit.item.displayLabel, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
+                            }
+                            Column {
+                                Text(hit.item.displayLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(hit.item.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        is SearchHit.Watch -> {
+                            Column {
+                                Text(hit.item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(hit.item.appName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
