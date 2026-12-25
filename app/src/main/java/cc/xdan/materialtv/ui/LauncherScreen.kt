@@ -102,6 +102,7 @@ import cc.xdan.materialtv.ui.components.ShelfOrderOverlay
 import cc.xdan.materialtv.ui.components.TextInputOverlay
 import cc.xdan.materialtv.ui.components.UpdateOverlay
 import cc.xdan.materialtv.ui.components.focusEmphasis
+import cc.xdan.materialtv.ui.components.onboardingActionCount
 import cc.xdan.materialtv.ui.components.pressBounce
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -115,8 +116,12 @@ import cc.xdan.materialtv.ui.settings.SettingsTab
 import cc.xdan.materialtv.ui.settings.accentNameFor
 import cc.xdan.materialtv.ui.theme.ArtworkSeedEffect
 import cc.xdan.materialtv.ui.theme.Axes
+import cc.xdan.materialtv.ui.theme.ProvideSeasonalSnow
+import cc.xdan.materialtv.ui.theme.SeasonalSnowOverlay
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.reactive
+import cc.xdan.materialtv.ui.theme.seasonalSnowCap
+import cc.xdan.materialtv.ui.theme.seasonalSnowPalette
 import cc.xdan.materialtv.ui.widgets.WidgetAction
 import cc.xdan.materialtv.ui.widgets.WidgetsTab
 import coil.compose.AsyncImage
@@ -138,7 +143,7 @@ private sealed interface Overlay {
     data object Search : Overlay
     data class Power(val focus: Int = 0) : Overlay
     data class ShelfOrder(val focus: Int = 0) : Overlay
-    data class Onboarding(val focus: Int = 5) : Overlay
+    data class Onboarding(val step: Int = 0, val focus: Int = 0) : Overlay
     data class Update(val release: ReleaseInfo, val focus: Int = 0) : Overlay
     data class OptionPicker(
         val title: String,
@@ -293,7 +298,7 @@ fun LauncherScreen(
     LaunchedEffect(settingsLoaded) {
         if (settingsLoaded && !settings.onboardingCompleted && !onboardingPrompted) {
             onboardingPrompted = true
-            overlays += Overlay.Onboarding(focus = 5)
+            overlays += Overlay.Onboarding(step = 0, focus = 0)
         }
     }
 
@@ -490,6 +495,9 @@ fun LauncherScreen(
             SettingEntry("Appearance", "Reduce motion", if (settings.reduceMotion) "On" else "Off", onActivate = {
                 scope.launch { settingsStore.updateSettings { it.copy(reduceMotion = !it.reduceMotion) } }
             }),
+            SettingEntry("Appearance", "Seasonal touches", if (settings.seasonalTouches) "On" else "Off", onActivate = {
+                scope.launch { settingsStore.updateSettings { it.copy(seasonalTouches = !it.seasonalTouches) } }
+            }),
 
             // Home & Layout
             SettingEntry("Home & Layout", "Top spotlight", settings.spotlightMode.label, onActivate = {
@@ -581,7 +589,7 @@ fun LauncherScreen(
                 }
             }),
             SettingEntry("TV & Default Home", "TV Setup", activePlatform.label, onActivate = {
-                overlays += Overlay.Onboarding(focus = 0)
+                overlays += Overlay.Onboarding(step = 0, focus = 0)
             }),
             SettingEntry("TV & Default Home", "Switch Profile", "Open", onActivate = { switchProfile() }),
             SettingEntry("TV & Default Home", "Default Home selector", "Open", onActivate = { TvPlatformHelper.openHomeSettings(context) }),
@@ -677,23 +685,110 @@ fun LauncherScreen(
         }
     }
 
-    fun handleOnboardingAction(o: Overlay.Onboarding, idx: Int, delta: Int = 1) {
-        when (idx) {
-            0 -> {
-                val platforms = TvPlatform.entries
-                val next = platforms[(activePlatform.ordinal + delta + platforms.size) % platforms.size]
-                scope.launch { settingsStore.updateSettings { it.copy(tvPlatform = next) } }
+    fun handleOnboardingAction(o: Overlay.Onboarding, idx: Int, delta: Int = 1, fromDirectional: Boolean = false) {
+        val overlayIdx = overlays.indexOfLast { it is Overlay.Onboarding }
+        fun goStep(nextStep: Int, nextFocus: Int = 0) {
+            if (overlayIdx >= 0) overlays[overlayIdx] = Overlay.Onboarding(step = nextStep, focus = nextFocus)
+        }
+        fun finish() {
+            scope.launch { settingsStore.updateSettings { it.copy(onboardingCompleted = true) } }
+            overlays.remove(o)
+        }
+        when (o.step) {
+            0 -> when (idx) {
+                0 -> goStep(1, 0)
+                1 -> finish()
             }
-            1 -> cycleOnboardingTheme(delta)
-            2 -> {
-                scope.launch { settingsStore.updateSettings { it.copy(overrideHomeEnabled = true) } }
-                TvPlatformHelper.openAccessibilitySettings(context)
+            1 -> when (idx) {
+                0 -> {
+                    renameText = settings.userName; kr = 0; kc = 0
+                    overlays += Overlay.Rename(RenameTarget.UserName, settings.userName)
+                }
+                1 -> goStep(2, 0)
+                2 -> goStep(0, 0)
             }
-            3 -> TvPlatformHelper.openHomeSettings(context)
-            4 -> TvPlatformHelper.openSelfAppInfo(context)
-            5 -> {
-                scope.launch { settingsStore.updateSettings { it.copy(onboardingCompleted = true) } }
-                overlays.remove(o)
+            2 -> when (idx) {
+                0 -> if (fromDirectional) {
+                    cycleOnboardingTheme(delta)
+                } else {
+                    val currentIdx = if (settings.colorFromFocused) AccentPresets.size
+                    else AccentPresets.indexOfFirst { it.second == settings.seedColorArgb }.coerceAtLeast(0)
+                    val options = AccentPresets.map { (name, argb) ->
+                        PickerOption(name, swatchArgb = argb, selected = !settings.colorFromFocused && argb == settings.seedColorArgb)
+                    } + PickerOption("Dynamic", swatchArgb = null, selected = settings.colorFromFocused)
+                    overlays += Overlay.OptionPicker(
+                        title = "Accent color",
+                        options = options,
+                        focus = currentIdx,
+                        onSelect = { picked ->
+                            scope.launch {
+                                if (picked == AccentPresets.size) {
+                                    settingsStore.updateSettings { it.copy(colorFromFocused = true) }
+                                } else {
+                                    val seed = AccentPresets.getOrNull(picked)?.second ?: return@launch
+                                    settingsStore.updateSettings { it.copy(colorFromFocused = false, seedColorArgb = seed) }
+                                }
+                            }
+                        },
+                    )
+                }
+                1 -> if (fromDirectional) {
+                    val list = ThemeMode.entries
+                    scope.launch { settingsStore.updateSettings { it.copy(themeMode = list[(it.themeMode.ordinal + delta + list.size) % list.size]) } }
+                } else {
+                    val list = ThemeMode.entries
+                    overlays += Overlay.OptionPicker(
+                        title = "Theme mode",
+                        options = list.map { PickerOption(it.label, selected = it == settings.themeMode) },
+                        focus = settings.themeMode.ordinal,
+                        onSelect = { picked ->
+                            val mode = list.getOrNull(picked) ?: return@OptionPicker
+                            scope.launch { settingsStore.updateSettings { it.copy(themeMode = mode) } }
+                        },
+                    )
+                }
+                2 -> scope.launch { settingsStore.updateSettings { it.copy(seasonalTouches = !it.seasonalTouches) } }
+                3 -> goStep(3, 0)
+                4 -> goStep(1, 0)
+            }
+            3 -> when (idx) {
+                0 -> if (fromDirectional) {
+                    val list = SpotlightMode.entries
+                    scope.launch { settingsStore.updateSettings { it.copy(spotlightMode = list[(it.spotlightMode.ordinal + delta + list.size) % list.size]) } }
+                } else {
+                    val list = SpotlightMode.entries
+                    overlays += Overlay.OptionPicker(
+                        title = "Top spotlight",
+                        options = list.map { PickerOption(it.label, selected = it == settings.spotlightMode) },
+                        focus = settings.spotlightMode.ordinal,
+                        onSelect = { picked ->
+                            val mode = list.getOrNull(picked) ?: return@OptionPicker
+                            scope.launch { settingsStore.updateSettings { it.copy(spotlightMode = mode) } }
+                        },
+                    )
+                }
+                1 -> scope.launch { settingsStore.updateSettings { it.copy(separateGames = !it.separateGames) } }
+                2 -> {
+                    renameText = settings.weatherCity; kr = 0; kc = 0
+                    overlays += Overlay.Rename(RenameTarget.WeatherCity, settings.weatherCity)
+                }
+                3 -> goStep(4, 0)
+                4 -> goStep(2, 0)
+            }
+            else -> when (idx) {
+                0 -> {
+                    val platforms = TvPlatform.entries
+                    val next = platforms[(activePlatform.ordinal + delta + platforms.size) % platforms.size]
+                    scope.launch { settingsStore.updateSettings { it.copy(tvPlatform = next) } }
+                }
+                1 -> {
+                    scope.launch { settingsStore.updateSettings { it.copy(overrideHomeEnabled = true) } }
+                    TvPlatformHelper.openAccessibilitySettings(context)
+                }
+                2 -> TvPlatformHelper.openHomeSettings(context)
+                3 -> TvPlatformHelper.openSelfAppInfo(context)
+                4 -> finish()
+                5 -> goStep(3, 0)
             }
         }
     }
@@ -767,9 +862,15 @@ fun LauncherScreen(
                 )
                 if (res.closeOverlay) {
                     if (top is Overlay.Onboarding) {
-                        scope.launch { settingsStore.updateSettings { it.copy(onboardingCompleted = true) } }
+                        if (top.step > 0) {
+                            overlays[overlays.lastIndex] = top.copy(step = top.step - 1, focus = 0)
+                        } else {
+                            scope.launch { settingsStore.updateSettings { it.copy(onboardingCompleted = true) } }
+                            overlays.removeAt(overlays.lastIndex)
+                        }
+                    } else {
+                        overlays.removeAt(overlays.lastIndex)
                     }
-                    overlays.removeAt(overlays.lastIndex)
                 } else {
                     barFocus = res.barFocus
                     if (!res.barFocus) topActionFocus = -1
@@ -814,12 +915,23 @@ fun LauncherScreen(
                     }
                 }
                 is Overlay.Onboarding -> {
+                    val count = onboardingActionCount(top.step)
                     when (nav) {
-                        TvNav.UP -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus - 1 + 6) % 6)
-                        TvNav.DOWN -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus + 1) % 6)
-                        TvNav.LEFT -> if (top.focus == 0 || top.focus == 1) handleOnboardingAction(top, top.focus, -1)
-                        TvNav.RIGHT -> if (top.focus == 0 || top.focus == 1) handleOnboardingAction(top, top.focus, +1)
-                        TvNav.CONFIRM -> handleOnboardingAction(top, top.focus, +1)
+                        TvNav.UP -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus - 1 + count) % count)
+                        TvNav.DOWN -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus + 1) % count)
+                        TvNav.LEFT -> {
+                            val canCycle = (top.step == 2 && top.focus in 0..1) ||
+                                (top.step == 3 && top.focus == 0) ||
+                                (top.step == 4 && top.focus == 0)
+                            if (canCycle) handleOnboardingAction(top, top.focus, delta = -1, fromDirectional = true)
+                        }
+                        TvNav.RIGHT -> {
+                            val canCycle = (top.step == 2 && top.focus in 0..1) ||
+                                (top.step == 3 && top.focus == 0) ||
+                                (top.step == 4 && top.focus == 0)
+                            if (canCycle) handleOnboardingAction(top, top.focus, delta = +1, fromDirectional = true)
+                        }
+                        TvNav.CONFIRM -> handleOnboardingAction(top, top.focus, delta = +1, fromDirectional = false)
                         else -> {}
                     }
                 }
@@ -1051,11 +1163,27 @@ fun LauncherScreen(
         }
     }
 
+    val cs = MaterialTheme.colorScheme
+    val snowPalette = seasonalSnowPalette(
+        primary = cs.primary,
+        secondary = cs.secondary,
+        tertiary = cs.tertiary,
+        primaryContainer = cs.primaryContainer,
+        onSurface = cs.onSurface,
+        background = cs.background,
+        surfaceContainerLowest = cs.surfaceContainerLowest,
+    )
+
     CompositionLocalProvider(LocalPressPulse provides pressPulse) {
+        ProvideSeasonalSnow(
+            enabled = settings.seasonalTouches,
+            palette = snowPalette,
+            reducedMotion = settings.reduceMotion,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .background(cs.surface),
         ) {
             if (settings.backdropIntensity != BackdropIntensity.OFF) {
                 LauncherBackdrop(
@@ -1187,10 +1315,17 @@ fun LauncherScreen(
                         onDismiss = { overlays.remove(overlay) },
                     )
                     is Overlay.Onboarding -> OnboardingOverlay(
+                        step = overlay.step,
+                        userName = settings.userName,
                         selectedPlatform = activePlatform,
                         detectedSummary = TvPlatformHelper.detectedSummary(context, settings.tvPlatform),
                         themeLabel = if (settings.colorFromFocused) "Dynamic" else accentNameFor(settings.seedColorArgb),
                         themeSwatchArgb = if (settings.colorFromFocused) null else settings.seedColorArgb,
+                        themeMode = settings.themeMode,
+                        seasonalTouches = settings.seasonalTouches,
+                        spotlightMode = settings.spotlightMode,
+                        separateGames = settings.separateGames,
+                        weatherCity = settings.weatherCity,
                         accessibilityActive = accessibilityActive,
                         focusIdx = overlay.focus,
                         onAction = { handleOnboardingAction(overlay, it) },
@@ -1283,6 +1418,10 @@ fun LauncherScreen(
                     }
                 }
             }
+            if (settings.seasonalTouches) {
+                SeasonalSnowOverlay(flakeCount = 42)
+            }
+        }
         }
     }
 }
@@ -1381,6 +1520,13 @@ private fun TopBar(
                     modifier = Modifier
                         .pressBounce(LocalPressPulse.current, sel && barFocus && topActionFocus == -1)
                         .focusEmphasis(sel && barFocus && topActionFocus == -1, 50.dp, 50.dp, 1.06f)
+                        .seasonalSnowCap(
+                            cornerInset = 14.dp,
+                            maxHeight = 3.8.dp,
+                            shedVersion = if (sel && barFocus && topActionFocus == -1) LocalPressPulse.current else 0,
+                            seedBias = t.ordinal * 19 + 5,
+                            catchChance = 0.50f,
+                        )
                         .clip(RoundedCornerShape(50))
                         .background(cs.secondaryContainer.copy(alpha = bg))
                         .clickable { onTab(t) }

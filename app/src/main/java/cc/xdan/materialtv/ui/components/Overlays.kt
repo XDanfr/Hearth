@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +33,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import java.time.LocalTime
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +51,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import cc.xdan.materialtv.model.AppItem
 import cc.xdan.materialtv.model.ShelfIds
+import cc.xdan.materialtv.model.SpotlightMode
+import cc.xdan.materialtv.model.ThemeMode
 import cc.xdan.materialtv.model.TvPlatform
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.ui.theme.Axes
 import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.reactive
+import cc.xdan.materialtv.ui.theme.seasonalSnowCap
 
 /** Simple expressive modal menu used for Hold Quick Actions and System menu. */
 @Composable
@@ -76,6 +82,7 @@ fun MenuOverlay(
             Surface(
                 modifier = Modifier
                     .widthIn(min = 380.dp, max = 520.dp)
+                    .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 53, catchChance = 0.56f)
                     .clickable(enabled = false) {},
                 shape = RoundedCornerShape(32.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -161,6 +168,7 @@ fun OptionPickerOverlay(
             Surface(
                 modifier = Modifier
                     .widthIn(min = 400.dp, max = 520.dp)
+                    .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 57, catchChance = 0.56f)
                     .clickable(enabled = false) {},
                 shape = RoundedCornerShape(32.dp),
                 color = cs.surfaceContainer,
@@ -271,6 +279,7 @@ fun ShelfOrderOverlay(
         Surface(
             modifier = Modifier
                 .widthIn(min = 460.dp, max = 560.dp)
+                .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 61, catchChance = 0.56f)
                 .clickable(enabled = false) {},
             shape = RoundedCornerShape(32.dp),
             color = cs.surfaceContainer,
@@ -330,29 +339,105 @@ fun ShelfOrderOverlay(
     }
 }
 
+internal const val ONBOARDING_STEP_COUNT = 5
+
+internal fun onboardingActionCount(step: Int): Int = when (step) {
+    0 -> 2
+    1 -> 3
+    2 -> 5
+    3 -> 5
+    else -> 6
+}
+
 /**
- * First-run TV setup & manufacturer workaround assistant.
+ * 5-step personalized first-run onboarding wizard & TV setup assistant.
  */
 @Composable
 fun OnboardingOverlay(
+    step: Int,
+    userName: String,
     selectedPlatform: TvPlatform,
     detectedSummary: String,
     themeLabel: String,
     themeSwatchArgb: Long?,
+    themeMode: ThemeMode,
+    seasonalTouches: Boolean,
+    spotlightMode: SpotlightMode,
+    separateGames: Boolean,
+    weatherCity: String,
     accessibilityActive: Boolean,
     focusIdx: Int,
     onAction: (Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val safeStep = step.coerceIn(0, ONBOARDING_STEP_COUNT - 1)
+    val hour = remember { LocalTime.now().hour }
+    val greetingPreview = remember(hour, userName) {
+        Greetings.line(Greetings.forHour(hour, 2026L), userName)
+    }
     val guidance = TvPlatformHelper.guidanceFor(selectedPlatform)
-    val actions = listOf(
-        "Device: ${selectedPlatform.label}",
-        "Theme: $themeLabel",
-        if (accessibilityActive) "Accessibility Override: Active" else "Open Accessibility Settings",
-        "Open Default Home Selector",
-        "App Info (Restricted Settings)",
-        "Done",
-    )
+
+    val title: String
+    val subtitle: String?
+    val actions: List<String>
+    val primaryIdx: Int
+
+    when (safeStep) {
+        0 -> {
+            title = "Welcome to Hearth"
+            subtitle = "Let's make your TV feel yours."
+            actions = listOf("Get started", "Skip setup")
+            primaryIdx = 0
+        }
+        1 -> {
+            title = "What should we call you?"
+            subtitle = null
+            actions = listOf(
+                if (userName.isBlank()) "Set your name" else "Name: $userName",
+                if (userName.isBlank()) "Skip" else "Continue",
+                "Back",
+            )
+            primaryIdx = 1
+        }
+        2 -> {
+            title = "Make it yours"
+            subtitle = null
+            actions = listOf(
+                "Accent: $themeLabel",
+                "Theme mode: ${themeMode.label}",
+                "Seasonal touches: ${if (seasonalTouches) "On" else "Off"}",
+                "Continue",
+                "Back",
+            )
+            primaryIdx = 3
+        }
+        3 -> {
+            title = "Set up your Home"
+            subtitle = null
+            actions = listOf(
+                "Top spotlight: ${spotlightMode.label}",
+                "Separate Games: ${if (separateGames) "On" else "Off"}",
+                "Weather city: $weatherCity",
+                "Continue",
+                "Back",
+            )
+            primaryIdx = 3
+        }
+        else -> {
+            title = "Default Home"
+            subtitle = null
+            actions = listOf(
+                "Device: ${selectedPlatform.label}",
+                if (accessibilityActive) "Accessibility Override: Active" else "Open Accessibility Settings",
+                "Open Default Home Selector",
+                "App Info (Restricted Settings)",
+                "Finish",
+                "Back",
+            )
+            primaryIdx = 4
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -361,54 +446,109 @@ fun OnboardingOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.widthIn(min = 560.dp, max = 720.dp),
+            modifier = Modifier
+                .widthIn(min = 560.dp, max = 720.dp)
+                .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 71, catchChance = 0.56f),
             shape = RoundedCornerShape(30.dp),
             color = cs.surfaceContainer,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (i in 0 until ONBOARDING_STEP_COUNT) {
+                            Box(
+                                modifier = Modifier
+                                    .width(if (i == safeStep) 36.dp else 16.dp)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            i == safeStep -> cs.primary
+                                            i < safeStep -> cs.primary.copy(alpha = 0.45f)
+                                            else -> cs.surfaceContainerHighest
+                                        },
+                                    ),
+                            )
+                        }
+                    }
                     Text(
-                        text = "TV Setup",
-                        style = MaterialTheme.typography.headlineSmall.emphasized(240f),
-                        color = cs.onSurface,
-                    )
-                    Text(
-                        text = detectedSummary,
+                        text = if (safeStep == 4) detectedSummary else "${safeStep + 1} of $ONBOARDING_STEP_COUNT",
                         style = MaterialTheme.typography.labelLarge,
                         color = cs.primary,
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = cs.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+
+                Spacer(Modifier.height(2.dp))
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium.emphasized(240f),
+                    color = cs.onSurface,
+                )
+
+                subtitle?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+
+                if (safeStep == 1) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = guidance.recommendation,
-                            style = MaterialTheme.typography.titleSmall.flex(Axes(wght = 740f, rond = 90f)),
+                            text = greetingPreview,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                            style = MaterialTheme.typography.headlineSmall.emphasized(200f),
                             color = cs.onSurface,
-                        )
-                        Text(
-                            text = guidance.notes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+
+                if (safeStep == 4) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = guidance.recommendation,
+                                style = MaterialTheme.typography.titleSmall.flex(Axes(wght = 740f, rond = 90f)),
+                                color = cs.onSurface,
+                            )
+                            Text(
+                                text = guidance.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 actions.forEachIndexed { idx, label ->
                     val focused = idx == focusIdx
-                    val isDone = idx == actions.lastIndex
+                    val isPrimary = idx == primaryIdx
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -417,36 +557,36 @@ fun OnboardingOverlay(
                             .clickable { onAction(idx) },
                         shape = RoundedCornerShape(16.dp),
                         color = when {
-                            focused && isDone -> cs.primary
+                            focused && isPrimary -> cs.primary
                             focused -> cs.secondaryContainer
-                            isDone -> cs.primaryContainer
+                            isPrimary -> cs.primaryContainer
                             else -> cs.surfaceContainerHigh
                         },
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                                .padding(horizontal = 18.dp, vertical = if (safeStep == 4) 9.dp else 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.titleSmall.flex(
-                                    Axes(wght = if (focused || isDone) 740f else 540f, rond = 100f),
+                                    Axes(wght = if (focused || isPrimary) 740f else 540f, rond = 100f),
                                 ),
                                 color = when {
-                                    focused && isDone -> cs.onPrimary
+                                    focused && isPrimary -> cs.onPrimary
                                     focused -> cs.onSecondaryContainer
-                                    isDone -> cs.onPrimaryContainer
+                                    isPrimary -> cs.onPrimaryContainer
                                     else -> cs.onSurface
                                 },
                             )
-                            if (idx == 1 && themeSwatchArgb != null) {
+                            if (safeStep == 2 && idx == 0 && themeSwatchArgb != null) {
                                 Box(
                                     modifier = Modifier
                                         .size(16.dp)
-                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .clip(CircleShape)
                                         .background(Color(themeSwatchArgb)),
                                 )
                             }
@@ -486,6 +626,7 @@ fun UpdateOverlay(
         Surface(
             modifier = Modifier
                 .widthIn(min = 440.dp, max = 580.dp)
+                .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 83, catchChance = 0.56f)
                 .clickable(enabled = false) {},
             shape = RoundedCornerShape(30.dp),
             color = cs.surfaceContainer,
