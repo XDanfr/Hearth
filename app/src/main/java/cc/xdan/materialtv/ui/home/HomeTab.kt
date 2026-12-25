@@ -135,7 +135,7 @@ fun HomeTab(
 
     Column(Modifier.fillMaxSize()) {
         // Top Hero Area: featured Continue Watching carousel OR matching ExpandingAppCard row / HeroInfo
-        val heroWeight = if (spotlight.isEmpty()) 0.34f else if (isWatchSpotlight) 0.43f else 0.39f
+        val heroWeight = if (spotlight.isEmpty()) 0.34f else if (isWatchSpotlight) 0.45f else 0.39f
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -338,9 +338,9 @@ private fun WatchSpotlightCarousel(
             .padding(top = 4.dp, bottom = 10.dp)
             .clipToBounds(),
     ) {
-        val wide = maxWidth * 0.62f
-        val slim = maxWidth * 0.17f
-        val gap = 10.dp
+        val wide = (maxHeight * (16f / 9f)).coerceIn(maxWidth * 0.38f, maxWidth * 0.54f)
+        val slim = (maxHeight * (10f / 9f)).coerceIn(maxWidth * 0.18f, maxWidth * 0.26f)
+        val gap = 14.dp
         fun widthOf(i: Int) = slim + (wide - slim) * (1f - kotlin.math.abs(i - pos)).coerceIn(0f, 1f)
         fun leftOf(i: Int): androidx.compose.ui.unit.Dp {
             var x = 0.dp
