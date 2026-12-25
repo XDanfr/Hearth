@@ -100,9 +100,10 @@ class WatchNextRepository(private val context: Context) {
             val appName = runCatching {
                 pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
             }.getOrDefault(pkg)
-            val poster = (if (idxThumb >= 0) c.getString(idxThumb) else null)
-                ?.takeIf { it.isNotBlank() }
-                ?: (if (idxPoster >= 0) c.getString(idxPoster) else null)?.takeIf { it.isNotBlank() }
+            val thumb = (if (idxThumb >= 0) c.getString(idxThumb) else null)?.takeIf { it.isNotBlank() }
+            val primaryPoster = (if (idxPoster >= 0) c.getString(idxPoster) else null)?.takeIf { it.isNotBlank() }
+            val poster = thumb ?: primaryPoster
+            val fallback = if (thumb != null && primaryPoster != null && primaryPoster != thumb) primaryPoster else null
 
             out += WatchNextItem(
                 id = if (idxId >= 0) "${pkg}:${c.getLong(idxId)}" else "$pkg-$title",
@@ -112,6 +113,7 @@ class WatchNextRepository(private val context: Context) {
                 episodeTitle = if (idxEp >= 0) c.getString(idxEp)?.takeIf { it.isNotBlank() } else null,
                 description = if (idxDesc >= 0) c.getString(idxDesc)?.takeIf { it.isNotBlank() } else null,
                 posterUri = poster,
+                fallbackPosterUri = fallback,
                 intentUri = if (idxIntent >= 0) c.getString(idxIntent)?.takeIf { it.isNotBlank() } else null,
                 playbackPositionMs = if (idxPos >= 0) c.getLong(idxPos) else 0L,
                 durationMs = if (idxDur >= 0) c.getLong(idxDur) else 0L,

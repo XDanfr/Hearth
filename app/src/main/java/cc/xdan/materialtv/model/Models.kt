@@ -131,6 +131,7 @@ data class WatchNextItem(
     val episodeTitle: String? = null,
     val description: String? = null,
     val posterUri: String? = null,
+    val fallbackPosterUri: String? = null,
     val intentUri: String? = null,
     val playbackPositionMs: Long = 0L,
     val durationMs: Long = 0L,

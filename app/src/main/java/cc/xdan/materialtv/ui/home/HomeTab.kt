@@ -383,18 +383,23 @@ private fun WatchSpotlightCarousel(
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable { onPick(i) },
                     ) {
-                        if (!item.posterUri.isNullOrBlank()) {
+                        var useFallback by remember(item.id, item.posterUri) { mutableStateOf(false) }
+                        val activeArt = if (useFallback) item.fallbackPosterUri else item.posterUri
+                        if (!activeArt.isNullOrBlank()) {
                             WatchNextArtworkPlaceholder(item)
                             AsyncImage(
-                                model = item.posterUri,
+                                model = activeArt,
                                 contentDescription = item.title,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop,
                                 onError = { state ->
                                     android.util.Log.w(
                                         "WatchNextArt",
-                                        "Failed to load '${item.title}' (${item.posterUri}): ${state.result.throwable}",
+                                        "Failed to load '${item.title}' ($activeArt): ${state.result.throwable}",
                                     )
+                                    if (!useFallback && !item.fallbackPosterUri.isNullOrBlank()) {
+                                        useFallback = true
+                                    }
                                 },
                             )
                             Box(
@@ -631,18 +636,23 @@ private fun WatchNextCard(
             )
             .clickable(onClick = onClick),
     ) {
-        if (!item.posterUri.isNullOrBlank()) {
+        var useFallback by remember(item.id, item.posterUri) { mutableStateOf(false) }
+        val activeArt = if (useFallback) item.fallbackPosterUri else item.posterUri
+        if (!activeArt.isNullOrBlank()) {
             WatchNextArtworkPlaceholder(item, Modifier.padding(bottom = if (item.progressFraction > 0f) 6.dp else 0.dp))
             AsyncImage(
-                model = item.posterUri,
+                model = activeArt,
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 onError = { state ->
                     android.util.Log.w(
                         "WatchNextArt",
-                        "Failed to load '${item.title}' (${item.posterUri}): ${state.result.throwable}",
+                        "Failed to load '${item.title}' ($activeArt): ${state.result.throwable}",
                     )
+                    if (!useFallback && !item.fallbackPosterUri.isNullOrBlank()) {
+                        useFallback = true
+                    }
                 },
             )
             Box(
