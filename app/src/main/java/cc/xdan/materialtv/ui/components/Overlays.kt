@@ -34,7 +34,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.xdan.materialtv.data.AppRepository
+import cc.xdan.materialtv.data.ReleaseInfo
 import cc.xdan.materialtv.data.TvPlatformHelper
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import cc.xdan.materialtv.model.AppItem
 import cc.xdan.materialtv.model.ShelfIds
 import cc.xdan.materialtv.model.TvPlatform
@@ -319,6 +324,109 @@ fun OnboardingOverlay(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Auto-update prompt overlay for GitHub Releases. */
+@Composable
+fun UpdateOverlay(
+    release: ReleaseInfo,
+    isDownloading: Boolean,
+    progress: Float,
+    focusIdx: Int,
+    onAction: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val sizeLabel = if (release.apkSizeBytes > 0L) {
+        " · %.1f MB".format(release.apkSizeBytes / (1024f * 1024f))
+    } else ""
+    val actions = listOf(
+        if (isDownloading) "Downloading… ${(progress * 100).toInt()}%" else "Download & Install",
+        "Later",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.68f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 440.dp, max = 580.dp)
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(30.dp),
+            color = cs.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Update available",
+                    style = MaterialTheme.typography.headlineSmall.emphasized(220f),
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = "${release.tagName}$sizeLabel",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.primary,
+                )
+                if (release.notes.isNotBlank()) {
+                    Text(
+                        text = release.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isDownloading) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = cs.primary,
+                        trackColor = cs.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                }
+                actions.forEachIndexed { idx, label ->
+                    val focused = idx == focusIdx
+                    val isPrimary = idx == 0
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusEmphasis(focused, 16.dp, 20.dp, 1.02f)
+                            .clickable(enabled = !isDownloading || idx == 1) { onAction(idx) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = when {
+                            focused && isPrimary -> cs.primary
+                            focused -> cs.secondaryContainer
+                            isPrimary -> cs.primaryContainer
+                            else -> cs.surfaceContainerHigh
+                        },
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.titleSmall.flex(Axes(wght = 740f, rond = 100f)),
+                            color = when {
+                                focused && isPrimary -> cs.onPrimary
+                                focused -> cs.onSecondaryContainer
+                                isPrimary -> cs.onPrimaryContainer
+                                else -> cs.onSurface
+                            },
+                        )
                     }
                 }
             }

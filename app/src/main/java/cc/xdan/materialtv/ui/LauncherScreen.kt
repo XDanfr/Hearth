@@ -65,7 +65,9 @@ import cc.xdan.materialtv.data.HomeShelf
 import cc.xdan.materialtv.data.SettingsStore
 import cc.xdan.materialtv.data.ShelfBuilder
 import cc.xdan.materialtv.data.SpotlightEntry
+import cc.xdan.materialtv.data.ReleaseInfo
 import cc.xdan.materialtv.data.TvPlatformHelper
+import cc.xdan.materialtv.data.UpdateRepository
 import cc.xdan.materialtv.data.UserAppMeta
 import cc.xdan.materialtv.data.WatchNextRepository
 import cc.xdan.materialtv.data.WeatherRepository
@@ -96,6 +98,7 @@ import cc.xdan.materialtv.ui.components.SearchHit
 import cc.xdan.materialtv.ui.components.SearchOverlay
 import cc.xdan.materialtv.ui.components.ShelfOrderOverlay
 import cc.xdan.materialtv.ui.components.TextInputOverlay
+import cc.xdan.materialtv.ui.components.UpdateOverlay
 import cc.xdan.materialtv.ui.components.focusEmphasis
 import cc.xdan.materialtv.ui.components.pressBounce
 import androidx.compose.animation.animateColorAsState
@@ -134,6 +137,7 @@ private sealed interface Overlay {
     data class Power(val focus: Int = 0) : Overlay
     data class ShelfOrder(val focus: Int = 0) : Overlay
     data class Onboarding(val focus: Int = 5) : Overlay
+    data class Update(val release: ReleaseInfo, val focus: Int = 0) : Overlay
 }
 
 private sealed interface RenameTarget {
@@ -355,7 +359,58 @@ fun LauncherScreen(
         }
     }
 
-    val settingEntries = remember(settings, accessibilityActive, activePlatform) {
+    // Auto-update state
+    val currentVersion = remember { UpdateRepository.currentVersionName(context) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        val found = UpdateRepository.checkLatest(currentVersion)
+        if (found != null) {
+            availableUpdate = found
+            if (overlays.none { it is Overlay.Update || it is Overlay.Onboarding }) {
+                overlays += Overlay.Update(found)
+            }
+        }
+    }
+
+    fun triggerManualUpdateCheck() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            val found = UpdateRepository.checkLatest(currentVersion)
+            checkingUpdate = false
+            availableUpdate = found
+            if (found != null) {
+                overlays += Overlay.Update(found)
+            } else {
+                Toast.makeText(context, "Up to date (v$currentVersion)", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun startUpdateDownload(o: Overlay.Update) {
+        if (downloadingUpdate) return
+        downloadingUpdate = true
+        downloadProgress = 0f
+        scope.launch {
+            val file = UpdateRepository.downloadApk(context, o.release.apkUrl) { downloadProgress = it }
+            downloadingUpdate = false
+            if (file != null) {
+                overlays.remove(o)
+                val launched = UpdateRepository.installApk(context, file)
+                if (!launched) {
+                    Toast.makeText(context, "Allow install permission, then try again", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(context, "Download failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val settingEntries = remember(settings, accessibilityActive, activePlatform, checkingUpdate, availableUpdate) {
         listOf(
             // Appearance
             SettingEntry("Appearance", "Theme mode", settings.themeMode.label, onActivate = {
@@ -473,6 +528,19 @@ fun LauncherScreen(
                 onRescanApps()
                 Toast.makeText(context, "Refreshed", Toast.LENGTH_SHORT).show()
             }),
+            SettingEntry(
+                "TV & Default Home",
+                "Updates",
+                when {
+                    checkingUpdate -> "Checking…"
+                    availableUpdate != null -> availableUpdate!!.tagName
+                    else -> "v$currentVersion"
+                },
+                onActivate = {
+                    val found = availableUpdate
+                    if (found != null) overlays += Overlay.Update(found) else triggerManualUpdateCheck()
+                },
+            ),
         )
     }
 
@@ -670,6 +738,13 @@ fun LauncherScreen(
                         TvNav.LEFT -> if (top.focus == 0 || top.focus == 1) handleOnboardingAction(top, top.focus, -1)
                         TvNav.RIGHT -> if (top.focus == 0 || top.focus == 1) handleOnboardingAction(top, top.focus, +1)
                         TvNav.CONFIRM -> handleOnboardingAction(top, top.focus, +1)
+                        else -> {}
+                    }
+                }
+                is Overlay.Update -> {
+                    when (nav) {
+                        TvNav.UP, TvNav.DOWN -> overlays[overlays.lastIndex] = top.copy(focus = 1 - top.focus)
+                        TvNav.CONFIRM -> if (top.focus == 0) startUpdateDownload(top) else overlays.remove(top)
                         else -> {}
                     }
                 }
@@ -1022,6 +1097,14 @@ fun LauncherScreen(
                         accessibilityActive = accessibilityActive,
                         focusIdx = overlay.focus,
                         onAction = { handleOnboardingAction(overlay, it) },
+                    )
+                    is Overlay.Update -> UpdateOverlay(
+                        release = overlay.release,
+                        isDownloading = downloadingUpdate,
+                        progress = downloadProgress,
+                        focusIdx = overlay.focus,
+                        onAction = { idx -> if (idx == 0) startUpdateDownload(overlay) else overlays.remove(overlay) },
+                        onDismiss = { overlays.remove(overlay) },
                     )
                     is Overlay.Power -> MenuOverlay(
                         title = "System",

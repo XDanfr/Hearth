@@ -3,6 +3,7 @@ package cc.xdan.materialtv
 import cc.xdan.materialtv.data.HomeShelf
 import cc.xdan.materialtv.data.ShelfBuilder
 import cc.xdan.materialtv.data.SpotlightEntry
+import cc.xdan.materialtv.data.UpdateRepository
 import cc.xdan.materialtv.data.UserAppMeta
 import cc.xdan.materialtv.input.ConfirmHoldDetector
 import cc.xdan.materialtv.input.TvNav
@@ -138,5 +139,15 @@ class LauncherCoreTest {
         detector.onKeyUp()
         runCurrent()
         assertEquals(listOf(TvNav.LONG_CONFIRM), emitted)
+    }
+
+    @Test
+    fun updateVersionComparisonHandlesPrefixesAndSegments() {
+        assertTrue(UpdateRepository.isNewerVersion("v1.1", "1.0"))
+        assertTrue(UpdateRepository.isNewerVersion("v1.0.1", "1.0"))
+        assertTrue(UpdateRepository.isNewerVersion("2.0", "1.9.9"))
+        assertFalse(UpdateRepository.isNewerVersion("v1.0", "1.0"))
+        assertFalse(UpdateRepository.isNewerVersion("v1.0.0", "1.0"))
+        assertFalse(UpdateRepository.isNewerVersion("0.9", "1.0"))
     }
 }
