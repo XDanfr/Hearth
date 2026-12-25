@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Hearth</string>
+    <string name="accessibility_service_desc">Redirects the Home button to Hearth while preserving Gemini, profiles, and quick settings.</string>
+</resources>
