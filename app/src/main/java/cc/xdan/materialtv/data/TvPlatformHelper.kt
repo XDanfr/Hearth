@@ -50,7 +50,7 @@ object TvPlatformHelper {
 
     fun guidanceFor(platform: TvPlatform, sdkInt: Int = Build.VERSION.SDK_INT): PlatformGuidance {
         val restrictedNote = if (sdkInt >= 33) {
-            "On Android 13+, sideloaded apps need App Info → Allow restricted settings before enabling Accessibility."
+            "On Android 13+, allow restricted settings BEFORE enabling Accessibility, or the toggle will turn right back off (updates can also reset it). If App Info has no restricted-settings option on Google TV 14, run over ADB: adb shell appops set cc.xdan.materialtv ACCESS_RESTRICTED_SETTINGS allow"
         } else {
             ""
         }

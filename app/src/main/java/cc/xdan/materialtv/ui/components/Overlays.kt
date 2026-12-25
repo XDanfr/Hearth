@@ -428,9 +428,9 @@ fun OnboardingOverlay(
             subtitle = null
             actions = listOf(
                 "Device: ${selectedPlatform.label}",
-                if (accessibilityActive) "Accessibility Override: Active" else "Open Accessibility Settings",
+                "1. Allow Restricted Settings (App Info)",
+                if (accessibilityActive) "2. Accessibility Override: Active" else "2. Open Accessibility Settings",
                 "Open Default Home Selector",
-                "App Info (Restricted Settings)",
                 "Finish",
                 "Back",
             )
@@ -541,6 +541,7 @@ fun OnboardingOverlay(
                                 text = guidance.notes,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
+                                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                             )
                         }
                     }

@@ -782,12 +782,12 @@ fun LauncherScreen(
                     val next = platforms[(activePlatform.ordinal + delta + platforms.size) % platforms.size]
                     scope.launch { settingsStore.updateSettings { it.copy(tvPlatform = next) } }
                 }
-                1 -> {
+                1 -> TvPlatformHelper.openSelfAppInfo(context)
+                2 -> {
                     scope.launch { settingsStore.updateSettings { it.copy(overrideHomeEnabled = true) } }
                     TvPlatformHelper.openAccessibilitySettings(context)
                 }
-                2 -> TvPlatformHelper.openHomeSettings(context)
-                3 -> TvPlatformHelper.openSelfAppInfo(context)
+                3 -> TvPlatformHelper.openHomeSettings(context)
                 4 -> finish()
                 5 -> goStep(3, 0)
             }

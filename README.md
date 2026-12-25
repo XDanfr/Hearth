@@ -82,7 +82,20 @@
 
 1. Download the latest `.apk` from [**Releases**](https://github.com/XDanfr/Hearth/releases/latest) (or sideload via ADB / Downloader).
 2. Open **Hearth** and walk through **TV Setup** to pick your device type and theme (including **Dynamic** colour as an option).
-3. To keep **Gemini** and the **Home-hold quick settings panel** on Google TV or Fire TV, enable the **Accessibility Override** option (on Android 13+, first open **App Info → Allow restricted settings**).
+3. To keep **Gemini** and the **Home-hold quick settings panel** on Google TV or Fire TV, enable the **Accessibility Override** option (on Android 13+, allow **restricted settings** *first*).
+
+> [!IMPORTANT]
+> **Android 13+ & Google TV 14 (Restricted Settings)**
+>
+> - Sideloaded apps must be allowed **restricted settings** *before* enabling **Accessibility Override**, or the TV will immediately flip the toggle back off.
+> - Installing an update through the in-app updater can also disable the Accessibility Service again on Android 14.
+> - On **Chromecast with Google TV (Android 14)**, the TV **App Info** screen doesn't include an **Allow restricted settings** button (it ends at *Clear cache*). Enable it over ADB instead:
+>
+> ```bash
+> adb shell appops set cc.xdan.materialtv ACCESS_RESTRICTED_SETTINGS allow
+> adb shell settings put secure enabled_accessibility_services cc.xdan.materialtv/cc.xdan.materialtv.service.MaterialTvAccessibilityService
+> adb shell settings put secure accessibility_enabled 1
+> ```
 
 > [!NOTE]
 > Hearth runs on Android TV, Google TV, and Fire TV devices with Android 8.0 (API 26) or later.
