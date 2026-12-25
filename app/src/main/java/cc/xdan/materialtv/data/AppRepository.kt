@@ -109,6 +109,10 @@ class AppRepository(private val context: Context) {
         }.sortedBy { it.label.lowercase() }
     }
 
+    fun peekIcon(app: AppItem): ImageBitmap? = iconCache[app.packageName]
+
+    fun peekBanner(app: AppItem): ImageBitmap? = if (app.hasBanner) bannerCache[app.packageName] else null
+
     suspend fun loadIcon(app: AppItem): ImageBitmap? = withContext(Dispatchers.IO) {
         iconCache[app.packageName]?.let { return@withContext it }
         val cn = ComponentName.unflattenFromString(app.componentName) ?: return@withContext null

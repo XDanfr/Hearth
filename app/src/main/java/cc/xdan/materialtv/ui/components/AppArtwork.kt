@@ -29,18 +29,22 @@ import cc.xdan.materialtv.ui.theme.flex
 
 @Composable
 fun rememberAppIcon(repo: AppRepository, app: AppItem): ImageBitmap? {
-    val bmp by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
-        value = repo.loadIcon(app)
+    val cached = repo.peekIcon(app)
+    val bmp by produceState(initialValue = cached, key1 = app.packageName) {
+        if (value == null) value = repo.loadIcon(app)
     }
-    return bmp
+    return cached ?: bmp
 }
 
 @Composable
 fun rememberAppBanner(repo: AppRepository, app: AppItem, load: Boolean = true): ImageBitmap? {
-    val bmp by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName, key2 = load) {
-        value = if (load && app.hasBanner) repo.loadBanner(app) else null
+    val cached = if (load && app.hasBanner) repo.peekBanner(app) else null
+    val bmp by produceState(initialValue = cached, key1 = app.packageName, key2 = load) {
+        if (load && app.hasBanner && value == null) {
+            value = repo.loadBanner(app)
+        }
     }
-    return bmp
+    return cached ?: bmp
 }
 
 @Composable

@@ -182,6 +182,14 @@ class MainActivity : ComponentActivity() {
         watchNextObserver?.let { runCatching { contentResolver.unregisterContentObserver(it) } }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (::inputBus.isInitialized) {
+            inputBus.emit(cc.xdan.materialtv.input.TvNav.HOME)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (inputBus.handleKeyEvent(event)) return true
         return super.dispatchKeyEvent(event)

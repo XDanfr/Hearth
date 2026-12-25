@@ -458,7 +458,8 @@ fun ExpandingAppCard(
     )
 
     val icon = rememberAppIcon(appRepo, app)
-    val banner = rememberAppBanner(appRepo, app, load = isWide)
+    // Preload native banner before focus arrives so expansion never flashes a text fallback.
+    val banner = rememberAppBanner(appRepo, app, load = app.hasBanner)
     val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
     val primary = MaterialTheme.colorScheme.primary
     val bgBrush = remember(app.dominantColor, surfaceHigh, primary) {
@@ -487,7 +488,7 @@ fun ExpandingAppCard(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
-        } else if (isWide) {
+        } else if (isWide && !app.hasBanner) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -755,8 +756,6 @@ private fun HomeWidgetCard(
 @Composable
 private fun AppHeroInfo(appRepo: AppRepository, app: AppItem) {
     val icon = rememberAppIcon(appRepo, app)
-    var entered by remember(app.packageName) { mutableStateOf(false) }
-    LaunchedEffect(app.packageName) { entered = true }
 
     Column(
         modifier = Modifier
@@ -775,11 +774,12 @@ private fun AppHeroInfo(appRepo: AppRepository, app: AppItem) {
                     contentScale = ContentScale.Fit,
                 )
             }
+            // Render directly at final bold rounded axes to prevent 1–2 frame thin→thick flicker.
             Text(
                 text = app.displayLabel,
-                style = MaterialTheme.typography.displayMedium
-                    .flex { copy(wght = 320f, wdth = 86f, rond = 0f, opsz = 96f) }
-                    .reactive(entered) { copy(wght = 760f, wdth = 104f, rond = 100f) },
+                style = MaterialTheme.typography.displayMedium.flex {
+                    copy(wght = 760f, wdth = 104f, rond = 100f, opsz = 96f)
+                },
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -23,6 +23,7 @@ enum class TvNav {
     NEXT_TAB,
     PREV_PAGE,
     NEXT_PAGE,
+    HOME,
 }
 
 /**

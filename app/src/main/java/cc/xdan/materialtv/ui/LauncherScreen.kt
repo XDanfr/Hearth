@@ -674,6 +674,23 @@ fun LauncherScreen(
                 pressPulse++
                 delay(PRESS_DELAY_MS)
             }
+            if (nav == TvNav.HOME) {
+                overlays.clear()
+                val topRow = if (spotlightNow.isNotEmpty()) -1 else 0
+                if (tab != LauncherTab.HOME) {
+                    tab = LauncherTab.HOME
+                    barFocus = false
+                    topActionFocus = -1
+                    row = topRow
+                    spotIdx = 0
+                } else {
+                    barFocus = true
+                    topActionFocus = -1
+                    row = topRow
+                    spotIdx = 0
+                }
+                return@collect
+            }
             if (nav == TvNav.BACK) {
                 val res = computeBack(
                     hasOverlay = top != null,
