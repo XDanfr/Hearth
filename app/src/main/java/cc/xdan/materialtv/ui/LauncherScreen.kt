@@ -90,6 +90,7 @@ import cc.xdan.materialtv.model.WeatherState
 import cc.xdan.materialtv.model.WidgetKind
 import cc.xdan.materialtv.ui.apps.AppFilter
 import cc.xdan.materialtv.ui.apps.AppsTab
+import cc.xdan.materialtv.ui.components.AccessibilityReminderOverlay
 import cc.xdan.materialtv.ui.components.LocalPressPulse
 import cc.xdan.materialtv.ui.components.MenuOverlay
 import cc.xdan.materialtv.ui.components.OnboardingOverlay
@@ -145,6 +146,7 @@ private sealed interface Overlay {
     data class Power(val focus: Int = 0) : Overlay
     data class ShelfOrder(val focus: Int = 0) : Overlay
     data class Onboarding(val step: Int = 0, val focus: Int = 0) : Overlay
+    data class AccessibilityReminder(val focus: Int = 0) : Overlay
     data class Update(val release: ReleaseInfo, val focus: Int = 0) : Overlay
     data class OptionPicker(
         val title: String,
@@ -294,12 +296,22 @@ fun LauncherScreen(
     // Overlays
     val overlays = remember { mutableStateListOf<Overlay>() }
 
-    // Auto-show onboarding once on first launch
+    // Auto-show onboarding once on first launch; otherwise remind to re-enable Accessibility if needed
     var onboardingPrompted by remember { mutableStateOf(false) }
+    var accessibilityReminderPrompted by remember { mutableStateOf(false) }
     LaunchedEffect(settingsLoaded) {
-        if (settingsLoaded && !settings.onboardingCompleted && !onboardingPrompted) {
+        if (!settingsLoaded) return@LaunchedEffect
+        if (!settings.onboardingCompleted && !onboardingPrompted) {
             onboardingPrompted = true
             overlays += Overlay.Onboarding(step = 0, focus = 0)
+        } else if (settings.onboardingCompleted && !accessibilityReminderPrompted) {
+            accessibilityReminderPrompted = true
+            val needsAccessibility = TvPlatformHelper.guidanceFor(activePlatform).prefersAccessibility
+            val isDefault = TvPlatformHelper.isDefaultHome(context)
+            val a11yActive = TvPlatformHelper.isAccessibilityOverrideActive(context)
+            if (needsAccessibility && !isDefault && !a11yActive) {
+                overlays += Overlay.AccessibilityReminder(focus = 0)
+            }
         }
     }
 
@@ -943,6 +955,22 @@ fun LauncherScreen(
                         else -> {}
                     }
                 }
+                is Overlay.AccessibilityReminder -> {
+                    when (nav) {
+                        TvNav.UP -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus - 1 + 3) % 3)
+                        TvNav.DOWN -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus + 1) % 3)
+                        TvNav.CONFIRM -> when (top.focus) {
+                            0 -> TvPlatformHelper.openSelfAppInfo(context)
+                            1 -> {
+                                scope.launch { settingsStore.updateSettings { it.copy(overrideHomeEnabled = true) } }
+                                TvPlatformHelper.openAccessibilitySettings(context)
+                            }
+                            else -> overlays.remove(top)
+                        }
+                        TvNav.MENU -> overlays.remove(top)
+                        else -> {}
+                    }
+                }
                 is Overlay.OptionPicker -> {
                     val count = top.options.size
                     if (count > 0) {
@@ -1345,6 +1373,21 @@ fun LauncherScreen(
                         progress = downloadProgress,
                         focusIdx = overlay.focus,
                         onAction = { idx -> if (idx == 0) startUpdateDownload(overlay) else overlays.remove(overlay) },
+                        onDismiss = { overlays.remove(overlay) },
+                    )
+                    is Overlay.AccessibilityReminder -> AccessibilityReminderOverlay(
+                        platform = activePlatform,
+                        focusIdx = overlay.focus,
+                        onAction = { idx ->
+                            when (idx) {
+                                0 -> TvPlatformHelper.openSelfAppInfo(context)
+                                1 -> {
+                                    scope.launch { settingsStore.updateSettings { it.copy(overrideHomeEnabled = true) } }
+                                    TvPlatformHelper.openAccessibilitySettings(context)
+                                }
+                                else -> overlays.remove(overlay)
+                            }
+                        },
                         onDismiss = { overlays.remove(overlay) },
                     )
                     is Overlay.OptionPicker -> OptionPickerOverlay(

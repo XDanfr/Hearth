@@ -599,6 +599,88 @@ fun OnboardingOverlay(
     }
 }
 
+/**
+ * Shown on launch after updates when the device relies on Accessibility Override
+ * (and Hearth is not the default Home app), reminding the user to re-enable it.
+ */
+@Composable
+fun AccessibilityReminderOverlay(
+    platform: TvPlatform,
+    focusIdx: Int,
+    onAction: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val guidance = TvPlatformHelper.guidanceFor(platform)
+    val actions = listOf(
+        "1. Allow Restricted Settings (App Info)",
+        "2. Open Accessibility Settings",
+        "Later",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.68f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 480.dp, max = 660.dp)
+                .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 89, catchChance = 0.56f)
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(30.dp),
+            color = cs.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Re-enable Accessibility",
+                    style = MaterialTheme.typography.headlineSmall.emphasized(220f),
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = "Android TV can turn off Hearth's Home override after an update. " + guidance.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                actions.forEachIndexed { idx, label ->
+                    val focused = idx == focusIdx
+                    val isPrimary = idx == 1
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressBounce(LocalPressPulse.current, focused, depth = 0.97f)
+                            .focusEmphasis(focused, 16.dp, 20.dp, 1.02f)
+                            .clickable { onAction(idx) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = when {
+                            focused && isPrimary -> cs.primary
+                            focused -> cs.secondaryContainer
+                            isPrimary -> cs.primaryContainer
+                            else -> cs.surfaceContainerHigh
+                        },
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.titleSmall.flex(Axes(wght = if (focused || isPrimary) 740f else 540f, rond = 100f)),
+                            color = when {
+                                focused && isPrimary -> cs.onPrimary
+                                focused -> cs.onSecondaryContainer
+                                isPrimary -> cs.onPrimaryContainer
+                                else -> cs.onSurface
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Auto-update prompt overlay for GitHub Releases. */
 @Composable
 fun UpdateOverlay(
