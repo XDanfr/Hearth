@@ -1,12 +1,58 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#A7F3BD"
-        android:pathData="M34,34 L74,34 A10,10 0 0 1 84,44 L84,64 A10,10 0 0 1 74,74 L34,74 A10,10 0 0 1 24,64 L24,44 A10,10 0 0 1 34,34 Z" />
-    <path
-        android:fillColor="#0D2615"
-        android:pathData="M48,45 L66,54 L48,63 Z" />
+    <!-- Mapped directly from docs/readme/icon.svg (512x512) into the 72dp adaptive safe viewport -->
+    <group
+        android:scaleX="0.140625"
+        android:scaleY="0.140625"
+        android:translateX="18"
+        android:translateY="17.3">
+        <!-- Expressive TV screen shell: rect(86, 122, 340, 236, rx=54) -->
+        <path android:pathData="M140,122 H372 A54,54 0 0 1 426,176 V304 A54,54 0 0 1 372,358 H140 A54,54 0 0 1 86,304 V176 A54,54 0 0 1 140,122 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="426"
+                    android:endY="358"
+                    android:startX="86"
+                    android:startY="122"
+                    android:type="linear">
+                    <item
+                        android:color="#FF2E7D4F"
+                        android:offset="0" />
+                    <item
+                        android:color="#FF1E5B38"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Subtle inner shelf accent bars -->
+        <path
+            android:fillAlpha="0.9"
+            android:fillColor="#FFA7F3BD"
+            android:pathData="M144,294 H220 A10,10 0 0 1 230,304 A10,10 0 0 1 220,314 H144 A10,10 0 0 1 134,304 A10,10 0 0 1 144,294 Z" />
+        <path
+            android:fillAlpha="0.55"
+            android:fillColor="#FF7BD88F"
+            android:pathData="M252,294 H292 A10,10 0 0 1 302,304 A10,10 0 0 1 292,314 H252 A10,10 0 0 1 242,304 A10,10 0 0 1 252,294 Z" />
+        <path
+            android:fillAlpha="0.35"
+            android:fillColor="#FF7BD88F"
+            android:pathData="M324,294 H364 A10,10 0 0 1 374,304 A10,10 0 0 1 364,314 H324 A10,10 0 0 1 314,304 A10,10 0 0 1 324,294 Z" />
+        <!-- Expressive home / hearth arch -->
+        <path
+            android:fillColor="#FFD8F8E1"
+            android:pathData="M256,164 L322,214 Q332,222 326,234 Q320,246 306,246 H298 V264 Q298,276 286,276 H226 Q214,276 214,264 V246 H206 Q192,246 186,234 Q180,222 190,214 Z" />
+        <!-- Doorway pill: rect(241, 228, 30, 48, rx=15) -->
+        <path
+            android:fillColor="#FF2E7D4F"
+            android:pathData="M256,228 A15,15 0 0 1 271,243 V261 A15,15 0 0 1 256,276 A15,15 0 0 1 241,261 V243 A15,15 0 0 1 256,228 Z" />
+        <!-- Minimal TV stand pill: rect(184, 376, 144, 24, rx=12) -->
+        <path
+            android:fillAlpha="0.85"
+            android:fillColor="#FF2E7D4F"
+            android:pathData="M196,376 H316 A12,12 0 0 1 328,388 A12,12 0 0 1 316,400 H196 A12,12 0 0 1 184,388 A12,12 0 0 1 196,376 Z" />
+    </group>
 </vector>

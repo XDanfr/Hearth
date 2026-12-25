@@ -21,15 +21,23 @@ import androidx.palette.graphics.Palette
 import cc.xdan.materialtv.model.AppItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 class AppRepository(private val context: Context) {
     private val pm: PackageManager = context.packageManager
-    private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
-    private val bannerCache = ConcurrentHashMap<String, ImageBitmap>()
-    private val backdropCache = ConcurrentHashMap<String, ImageBitmap>()
-    private val colorCache = ConcurrentHashMap<String, Int>()
-    private val hasBannerCache = ConcurrentHashMap<String, Boolean>()
+    private val iconCache = WeightedLruCache<String, ImageBitmap>(
+        maxWeight = ICON_CACHE_MAX_BYTES,
+        weightOf = { _, img -> estimateImageBytes(img) },
+    )
+    private val bannerCache = WeightedLruCache<String, ImageBitmap>(
+        maxWeight = BANNER_CACHE_MAX_BYTES,
+        weightOf = { _, img -> estimateImageBytes(img) },
+    )
+    private val backdropCache = WeightedLruCache<String, ImageBitmap>(
+        maxWeight = BACKDROP_CACHE_MAX_BYTES,
+        weightOf = { _, img -> estimateImageBytes(img) },
+    )
+    private val colorCache = WeightedLruCache<String, Int>(maxWeight = METADATA_CACHE_MAX_ENTRIES)
+    private val hasBannerCache = WeightedLruCache<String, Boolean>(maxWeight = METADATA_CACHE_MAX_ENTRIES)
 
     private fun categoryLabel(pkg: String, label: String, info: ApplicationInfo, isGame: Boolean, isTvApp: Boolean): String {
         if (isGame) return "Game"
@@ -90,10 +98,10 @@ class AppRepository(private val context: Context) {
             val hasBanner = hasBannerCache.getOrPut(pkg) {
                 ai.banner != 0 || appInfo.banner != 0 || ai.loadBanner(pm) != null || appInfo.loadBanner(pm) != null
             }
-            val color = colorCache[pkg] ?: run {
+            val color = colorCache.get(pkg) ?: run {
                 val drawable = runCatching { ai.loadBanner(pm) ?: appInfo.loadBanner(pm) ?: ri.loadIcon(pm) }.getOrNull()
                 val extracted = drawable?.let { extractSeedColor(it) }
-                if (extracted != null) colorCache[pkg] = extracted
+                if (extracted != null) colorCache.put(pkg, extracted)
                 extracted
             }
             AppItem(
@@ -109,34 +117,34 @@ class AppRepository(private val context: Context) {
         }.sortedBy { it.label.lowercase() }
     }
 
-    fun peekIcon(app: AppItem): ImageBitmap? = iconCache[app.packageName]
+    fun peekIcon(app: AppItem): ImageBitmap? = iconCache.get(app.packageName)
 
-    fun peekBanner(app: AppItem): ImageBitmap? = if (app.hasBanner) bannerCache[app.packageName] else null
+    fun peekBanner(app: AppItem): ImageBitmap? = if (app.hasBanner) bannerCache.get(app.packageName) else null
 
     suspend fun loadIcon(app: AppItem): ImageBitmap? = withContext(Dispatchers.IO) {
-        iconCache[app.packageName]?.let { return@withContext it }
+        iconCache.get(app.packageName)?.let { return@withContext it }
         val cn = ComponentName.unflattenFromString(app.componentName) ?: return@withContext null
         val drawable = runCatching {
             pm.getActivityIcon(cn)
         }.getOrElse {
             runCatching { pm.getApplicationIcon(app.packageName) }.getOrNull()
         } ?: return@withContext null
-        val bmp = drawableToBitmap(drawable, 128, 128)
-        if (!colorCache.containsKey(app.packageName)) {
-            extractSeedColor(bmp)?.let { colorCache[app.packageName] = it }
+        val bmp = drawableToBitmap(drawable, ICON_MAX_PX, ICON_MAX_PX)
+        if (colorCache.get(app.packageName) == null) {
+            extractSeedColor(bmp)?.let { colorCache.put(app.packageName, it) }
         }
-        bmp.asImageBitmap().also { iconCache[app.packageName] = it }
+        bmp.asImageBitmap().also { iconCache.put(app.packageName, it) }
     }
 
     suspend fun loadBanner(app: AppItem): ImageBitmap? = withContext(Dispatchers.IO) {
-        bannerCache[app.packageName]?.let { return@withContext it }
+        bannerCache.get(app.packageName)?.let { return@withContext it }
         if (!app.hasBanner) return@withContext null
         val cn = ComponentName.unflattenFromString(app.componentName) ?: return@withContext null
         val drawable = runCatching {
             pm.getActivityBanner(cn) ?: pm.getApplicationBanner(app.packageName)
         }.getOrNull() ?: return@withContext null
-        val bmp = drawableToBitmap(drawable, 384, 216)
-        bmp.asImageBitmap().also { bannerCache[app.packageName] = it }
+        val bmp = drawableToBitmap(drawable, BANNER_MAX_W, BANNER_MAX_H)
+        bmp.asImageBitmap().also { bannerCache.put(app.packageName, it) }
     }
 
     /**
@@ -144,17 +152,14 @@ class AppRepository(private val context: Context) {
      * Bilinear upscaling looks identical to a 28.dp blur at <1% of GPU cost on Mali-G31.
      */
     suspend fun loadBackdrop(app: AppItem): ImageBitmap? = withContext(Dispatchers.IO) {
-        backdropCache[app.packageName]?.let { return@withContext it }
+        backdropCache.get(app.packageName)?.let { return@withContext it }
         if (!app.hasBanner) return@withContext null
         val cn = ComponentName.unflattenFromString(app.componentName) ?: return@withContext null
         val drawable = runCatching {
             pm.getActivityBanner(cn) ?: pm.getApplicationBanner(app.packageName)
         }.getOrNull() ?: return@withContext null
-        val bmp = drawableToBitmap(drawable, 64, 36)
-        val tiny = if (bmp.width > 64 || bmp.height > 36) {
-            Bitmap.createScaledBitmap(bmp, 64, 36, true)
-        } else bmp
-        tiny.asImageBitmap().also { backdropCache[app.packageName] = it }
+        val bmp = drawableToBitmap(drawable, BACKDROP_MAX_W, BACKDROP_MAX_H)
+        bmp.asImageBitmap().also { backdropCache.put(app.packageName, it) }
     }
 
     fun launchApp(app: AppItem): Boolean {
@@ -230,12 +235,19 @@ class AppRepository(private val context: Context) {
         }
     }
 
-    private fun drawableToBitmap(drawable: Drawable, defaultW: Int, defaultH: Int): Bitmap {
-        if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
-            return drawable.bitmap
+    private fun drawableToBitmap(drawable: Drawable, maxW: Int, maxH: Int): Bitmap {
+        if (drawable is BitmapDrawable) {
+            val src = drawable.bitmap
+            if (src != null && !src.isRecycled) {
+                val (tw, th) = calculateDownsampledSize(src.width, src.height, maxW, maxH)
+                return if (tw == src.width && th == src.height) {
+                    src
+                } else {
+                    Bitmap.createScaledBitmap(src, tw, th, true)
+                }
+            }
         }
-        val w = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(defaultW) ?: defaultW
-        val h = drawable.intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(defaultH) ?: defaultH
+        val (w, h) = calculateDownsampledSize(drawable.intrinsicWidth, drawable.intrinsicHeight, maxW, maxH)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
@@ -247,8 +259,9 @@ class AppRepository(private val context: Context) {
         runCatching { extractSeedColor(drawableToBitmap(drawable, 96, 96)) }.getOrNull()
 
     private fun extractSeedColor(bitmap: Bitmap): Int? = runCatching {
-        val scaled = if (bitmap.width > 96 || bitmap.height > 96) {
-            Bitmap.createScaledBitmap(bitmap, 64, 64, true)
+        val (tw, th) = calculateDownsampledSize(bitmap.width, bitmap.height, 64, 64)
+        val scaled = if (tw != bitmap.width || th != bitmap.height) {
+            Bitmap.createScaledBitmap(bitmap, tw, th, true)
         } else bitmap
         val palette = Palette.from(scaled).maximumColorCount(8).generate()
         palette.vibrantSwatch?.rgb
@@ -256,4 +269,20 @@ class AppRepository(private val context: Context) {
             ?: palette.dominantSwatch?.rgb
             ?: palette.mutedSwatch?.rgb
     }.getOrNull()
+
+    private fun estimateImageBytes(image: ImageBitmap): Long =
+        (image.width.toLong() * image.height.toLong() * 4L).coerceAtLeast(1L)
+
+    companion object {
+        private const val ICON_MAX_PX = 128
+        private const val BANNER_MAX_W = 384
+        private const val BANNER_MAX_H = 216
+        private const val BACKDROP_MAX_W = 64
+        private const val BACKDROP_MAX_H = 36
+
+        private const val ICON_CACHE_MAX_BYTES = 4L * 1024L * 1024L
+        private const val BANNER_CACHE_MAX_BYTES = 8L * 1024L * 1024L
+        private const val BACKDROP_CACHE_MAX_BYTES = 1L * 1024L * 1024L
+        private const val METADATA_CACHE_MAX_ENTRIES = 512L
+    }
 }

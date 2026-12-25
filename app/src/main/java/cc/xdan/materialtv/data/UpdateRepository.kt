@@ -6,7 +6,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -50,8 +53,9 @@ object UpdateRepository {
     }
 
     suspend fun checkLatest(currentVersion: String): ReleaseInfo? = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
         try {
-            val conn = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
+            conn = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
                 requestMethod = "GET"
@@ -60,11 +64,9 @@ object UpdateRepository {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                conn.disconnect()
                 return@withContext null
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
 
             val json = JSONObject(body)
             val tag = json.optString("tag_name", "")
@@ -91,8 +93,12 @@ object UpdateRepository {
                 apkUrl = url,
                 apkSizeBytes = apkSize,
             )
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -101,16 +107,24 @@ object UpdateRepository {
         url: String,
         onProgress: (Float) -> Unit,
     ): File? = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val outFile = File(dir, "hearth-update.apk")
+        var conn: HttpURLConnection? = null
         try {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val outFile = File(dir, "hearth-update.apk")
+            val parsedUrl = URL(url)
+            if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                return@withContext null
+            }
             if (outFile.exists()) outFile.delete()
 
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 20000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "Hearth-AndroidTV")
+            }
+            if (conn.responseCode !in 200..299) {
+                return@withContext null
             }
             val total = conn.contentLengthLong
             var readTotal = 0L
@@ -118,6 +132,7 @@ object UpdateRepository {
                 FileOutputStream(outFile).use { output ->
                     val buf = ByteArray(16 * 1024)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val n = input.read(buf)
                         if (n <= 0) break
                         output.write(buf, 0, n)
@@ -129,11 +144,16 @@ object UpdateRepository {
                     output.flush()
                 }
             }
-            conn.disconnect()
             onProgress(1f)
             outFile
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            outFile.delete()
+            throw e
+        } catch (_: Exception) {
+            outFile.delete()
             null
+        } finally {
+            conn?.disconnect()
         }
     }
 

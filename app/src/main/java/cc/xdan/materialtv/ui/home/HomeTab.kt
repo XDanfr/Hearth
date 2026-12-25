@@ -303,9 +303,14 @@ fun HomeTab(
 
 @Composable
 private fun GreetingLine(userName: String, modifier: Modifier = Modifier) {
-    val hour = remember { LocalTime.now().hour }
-    val seed = remember(hour) { System.currentTimeMillis() / 3_600_000L }
-    val text = Greetings.line(Greetings.forHour(hour, seed), userName)
+    val nowSlot by produceState(initialValue = LocalTime.now().hour to (System.currentTimeMillis() / 3_600_000L)) {
+        while (true) {
+            val next = LocalTime.now().hour to (System.currentTimeMillis() / 3_600_000L)
+            if (value != next) value = next
+            delay(30_000L)
+        }
+    }
+    val text = Greetings.line(Greetings.forHour(nowSlot.first, nowSlot.second), userName)
     Text(
         text = text,
         modifier = modifier,

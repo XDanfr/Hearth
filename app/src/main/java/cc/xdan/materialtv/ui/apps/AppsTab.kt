@@ -8,16 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +66,8 @@ fun AppsTab(
     appRepo: AppRepository,
     filters: List<AppFilter>,
     filterIdx: Int,
+    filterRowFocus: Boolean,
+    filterFocusIdx: Int,
     apps: List<AppItem>,
     gridIdx: Int,
     active: Boolean,
@@ -71,43 +75,69 @@ fun AppsTab(
     onFilterClick: (Int) -> Unit,
     onAppClick: (Int) -> Unit,
 ) {
+    val filterListState = rememberLazyListState()
+    LaunchedEffect(filterRowFocus, filterFocusIdx, filters.size) {
+        if (filterRowFocus && filterFocusIdx in filters.indices) {
+            filterListState.animateScrollToItem(filterFocusIdx)
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
     ) {
-        Row(
+        LazyRow(
+            state = filterListState,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 14.dp),
+                .padding(top = 4.dp, bottom = 14.dp),
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            filters.forEachIndexed { idx, filter ->
+            lazyRowItemsIndexed(filters, key = { _, f -> f.name }) { idx, filter ->
                 val sel = idx == filterIdx
+                val focused = active && filterRowFocus && idx == filterFocusIdx
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
-                    modifier = Modifier.clickable { onFilterClick(idx) },
+                    color = when {
+                        sel -> MaterialTheme.colorScheme.secondaryContainer
+                        focused -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
+                    },
+                    modifier = Modifier
+                        .pressBounce(LocalPressPulse.current, focused)
+                        .focusEmphasis(focused, baseCorner = 50.dp, focusedCorner = 50.dp, scale = 1.07f)
+                        .seasonalSnowCap(
+                            cornerInset = 14.dp,
+                            maxHeight = 3.8.dp,
+                            shedVersion = if (focused) LocalPressPulse.current else 0,
+                            seedBias = filter.ordinal * 23 + 11,
+                            catchChance = 0.50f,
+                        )
+                        .clickable { onFilterClick(idx) },
                 ) {
                     Text(
                         text = filter.label,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.titleSmall.flex(
                             Axes(
-                                wght = if (sel) 740f else 500f,
-                                wdth = if (sel) 104f else 94f,
-                                rond = if (sel) 100f else 40f,
+                                wght = if (sel || focused) 740f else 500f,
+                                wdth = if (sel || focused) 104f else 94f,
+                                rond = if (sel || focused) 100f else 40f,
                             ),
                         ),
-                        color = if (sel) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (sel) MaterialTheme.colorScheme.onSecondaryContainer else if (focused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Text(
-                text = "${apps.size}",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp),
-            )
+            item(key = "appCount") {
+                Text(
+                    text = "${apps.size}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         }
 
         if (apps.isEmpty()) {
@@ -125,8 +155,8 @@ fun AppsTab(
             val cols = (maxWidth / 210.dp).toInt().coerceIn(3, 6)
             LaunchedEffect(cols) { onCols(cols) }
             val state = rememberLazyGridState()
-            LaunchedEffect(gridIdx) {
-                if (gridIdx in apps.indices) {
+            LaunchedEffect(gridIdx, filterRowFocus) {
+                if (!filterRowFocus && gridIdx in apps.indices) {
                     state.animateScrollToItem(gridIdx)
                 }
             }
@@ -141,7 +171,7 @@ fun AppsTab(
                     AppGridCard(
                         appRepo = appRepo,
                         app = app,
-                        focused = active && i == gridIdx,
+                        focused = active && !filterRowFocus && i == gridIdx,
                         onClick = { onAppClick(i) },
                     )
                 }

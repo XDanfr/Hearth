@@ -27,6 +27,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MaterialTV"
         android:usesCleartextTraffic="true">
+        <!-- Kept enabled intentionally (v1.1.3) so Coil can load local LAN HTTP artwork
+             (e.g. self-hosted Jellyfin/Emby/Plex Continue Watching thumbnails via Watch Next).
+             Hearth's own API & updater calls enforce HTTPS. -->
 
         <activity
             android:name=".MainActivity"

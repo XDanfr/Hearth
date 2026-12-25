@@ -1,6 +1,7 @@
 package cc.xdan.materialtv.data
 
 import cc.xdan.materialtv.model.WeatherState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -53,7 +54,9 @@ class WeatherRepository {
             cached = state
             cachedCity = cleanCity
             state
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             WeatherState(
                 city = cleanCity,
                 temperatureC = prev?.temperatureC,

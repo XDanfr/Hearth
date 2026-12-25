@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.tvprovider.media.tv.TvContractCompat
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.model.WatchNextStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,9 +51,11 @@ class WatchNextRepository(private val context: Context) {
                 }
                 tvStatus = if (tvItems.isEmpty()) WatchNextStatus.EMPTY else WatchNextStatus.AVAILABLE
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SecurityException) {
             tvStatus = WatchNextStatus.PERMISSION_RESTRICTED
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             tvStatus = WatchNextStatus.PERMISSION_RESTRICTED
         }
 

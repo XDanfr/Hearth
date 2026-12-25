@@ -5,6 +5,8 @@ import cc.xdan.materialtv.data.ShelfBuilder
 import cc.xdan.materialtv.data.SpotlightEntry
 import cc.xdan.materialtv.data.UpdateRepository
 import cc.xdan.materialtv.data.UserAppMeta
+import cc.xdan.materialtv.data.WeightedLruCache
+import cc.xdan.materialtv.data.calculateDownsampledSize
 import cc.xdan.materialtv.input.ConfirmHoldDetector
 import cc.xdan.materialtv.input.TvNav
 import cc.xdan.materialtv.model.AppItem
@@ -14,6 +16,7 @@ import cc.xdan.materialtv.model.SpotlightMode
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.ui.components.Greetings
 import cc.xdan.materialtv.ui.computeBack
+import cc.xdan.materialtv.ui.stepAppsNav
 import cc.xdan.materialtv.ui.theme.Axes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,6 +24,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -173,5 +177,101 @@ class LauncherCoreTest {
         )
         assertEquals(2, result.size)
         assertEquals(listOf("Irena's Vow", "Deadpool"), result.map { it.title })
+    }
+
+    @Test
+    fun weightedLruCacheEvictsLeastRecentlyUsedAndTracksWeight() {
+        val cache = WeightedLruCache<String, Int>(maxWeight = 10L) { _, v -> v.toLong() }
+        cache.put("a", 4)
+        cache.put("b", 4)
+        assertEquals(8L, cache.currentWeight)
+
+        // Touch "a" so "b" becomes least recently used.
+        assertEquals(4, cache.get("a"))
+        cache.put("c", 4)
+        assertEquals(8L, cache.currentWeight)
+        assertEquals(4, cache.get("a"))
+        assertNull(cache.get("b"))
+        assertEquals(4, cache.get("c"))
+
+        // Replacing an entry updates weight accurately.
+        cache.put("a", 6)
+        assertEquals(10L, cache.currentWeight)
+        // Oversized entries are skipped without corrupting cache state.
+        cache.put("huge", 99)
+        assertNull(cache.get("huge"))
+        assertEquals(10L, cache.currentWeight)
+
+        cache.remove("c")
+        assertEquals(6L, cache.currentWeight)
+        assertEquals(1, cache.size)
+    }
+
+    @Test
+    fun calculateDownsampledSizePreservesAspectRatioWithoutUpscaling() {
+        assertEquals(128 to 128, calculateDownsampledSize(1024, 1024, 128, 128))
+        assertEquals(384 to 216, calculateDownsampledSize(1920, 1080, 384, 216))
+        assertEquals(64 to 128, calculateDownsampledSize(500, 1000, 128, 128))
+        assertEquals(96 to 54, calculateDownsampledSize(96, 54, 384, 216))
+        assertEquals(128 to 128, calculateDownsampledSize(-1, 0, 128, 128))
+    }
+
+    @Test
+    fun appsTabNavReachesAndActivatesCategoryButtons() {
+        // From top grid row, UP focuses the filter chip bar instead of jumping to the top bar.
+        val upToFilters = stepAppsNav(
+            nav = TvNav.UP,
+            filterRowFocus = false,
+            filterIdx = 2,
+            filterFocusIdx = 0,
+            filterCount = 6,
+            gridIdx = 1,
+            gridCols = 5,
+            appCount = 10,
+        )
+        assertFalse(upToFilters.barFocus)
+        assertTrue(upToFilters.filterRowFocus)
+        assertEquals(2, upToFilters.filterFocusIdx)
+
+        // RIGHT moves focus across category chips without changing the active selection yet.
+        val moveRight = stepAppsNav(
+            nav = TvNav.RIGHT,
+            filterRowFocus = true,
+            filterIdx = 2,
+            filterFocusIdx = 2,
+            filterCount = 6,
+            gridIdx = 4,
+            gridCols = 5,
+            appCount = 10,
+        )
+        assertTrue(moveRight.filterRowFocus)
+        assertEquals(2, moveRight.filterIdx)
+        assertEquals(3, moveRight.filterFocusIdx)
+
+        // CONFIRM activates the focused category chip and resets grid position.
+        val confirm = stepAppsNav(
+            nav = TvNav.CONFIRM,
+            filterRowFocus = true,
+            filterIdx = 2,
+            filterFocusIdx = 3,
+            filterCount = 6,
+            gridIdx = 4,
+            gridCols = 5,
+            appCount = 10,
+        )
+        assertTrue(confirm.filterRowFocus)
+        assertEquals(3, confirm.filterIdx)
+        assertEquals(0, confirm.gridIdx)
+
+        // DOWN from filter bar enters the grid when apps exist, or stays on filter bar when empty.
+        val downToGrid = stepAppsNav(TvNav.DOWN, true, 3, 3, 6, 0, 5, appCount = 4)
+        assertFalse(downToGrid.filterRowFocus)
+        val downEmpty = stepAppsNav(TvNav.DOWN, true, 3, 3, 6, 0, 5, appCount = 0)
+        assertTrue(downEmpty.filterRowFocus)
+
+        // UP from filter bar returns to the launcher top bar.
+        val upToTopBar = stepAppsNav(TvNav.UP, true, 3, 3, 6, 0, 5, appCount = 4)
+        assertTrue(upToTopBar.barFocus)
+        assertFalse(upToTopBar.filterRowFocus)
     }
 }
