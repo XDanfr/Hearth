@@ -118,6 +118,7 @@ import cc.xdan.materialtv.ui.theme.ArtworkSeedEffect
 import cc.xdan.materialtv.ui.theme.Axes
 import cc.xdan.materialtv.ui.theme.ProvideSeasonalSnow
 import cc.xdan.materialtv.ui.theme.SeasonalSnowOverlay
+import cc.xdan.materialtv.ui.theme.SeasonalSnowPopupHost
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.reactive
 import cc.xdan.materialtv.ui.theme.seasonalSnowCap
@@ -1296,8 +1297,16 @@ fun LauncherScreen(
                 }
             }
 
+            if (settings.seasonalTouches) {
+                SeasonalSnowOverlay(flakeCount = 42)
+            }
+
             // Overlays
             overlays.forEach { overlay ->
+                SeasonalSnowPopupHost(
+                    modifier = Modifier.fillMaxSize(),
+                    flakeCount = 20,
+                ) {
                 when (overlay) {
                     is Overlay.AppActions -> MenuOverlay(
                         title = overlay.app.displayLabel,
@@ -1417,9 +1426,7 @@ fun LauncherScreen(
                         )
                     }
                 }
-            }
-            if (settings.seasonalTouches) {
-                SeasonalSnowOverlay(flakeCount = 42)
+                }
             }
         }
         }
