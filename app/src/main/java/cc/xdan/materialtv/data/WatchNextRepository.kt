@@ -3,6 +3,7 @@ package cc.xdan.materialtv.data
 import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.tvprovider.media.tv.TvContractCompat
@@ -33,64 +34,89 @@ class WatchNextRepository(private val context: Context) {
             TvContractCompat.WatchNextPrograms.COLUMN_DURATION_MILLIS,
             TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS,
         )
+        val tvItems = mutableListOf<WatchNextItem>()
+        var tvStatus = WatchNextStatus.EMPTY
         try {
-            val items = mutableListOf<WatchNextItem>()
             val cursor = context.contentResolver.query(
                 TvContractCompat.WatchNextPrograms.CONTENT_URI,
                 projection,
                 null,
                 null,
                 null,
-            ) ?: return@withContext WatchNextResult(emptyList(), WatchNextStatus.EMPTY)
-
-            cursor.use { c ->
-                val idxId = c.getColumnIndex(TvContractCompat.WatchNextPrograms._ID)
-                val idxPkg = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_PACKAGE_NAME)
-                val idxTitle = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_TITLE)
-                val idxEp = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_EPISODE_TITLE)
-                val idxDesc = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION)
-                val idxPoster = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI)
-                val idxThumb = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_THUMBNAIL_URI)
-                val idxIntent = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI)
-                val idxPos = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS)
-                val idxDur = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_DURATION_MILLIS)
-                val idxTime = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS)
-
-                while (c.moveToNext()) {
-                    val pkg = if (idxPkg >= 0) c.getString(idxPkg).orEmpty() else ""
-                    val title = if (idxTitle >= 0) c.getString(idxTitle).orEmpty() else ""
-                    if (title.isBlank()) continue
-                    val appName = runCatching {
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                    val poster = (if (idxThumb >= 0) c.getString(idxThumb) else null)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: (if (idxPoster >= 0) c.getString(idxPoster) else null)?.takeIf { it.isNotBlank() }
-
-                    items += WatchNextItem(
-                        id = if (idxId >= 0) c.getLong(idxId).toString() else "$pkg-$title",
-                        packageName = pkg,
-                        appName = appName,
-                        title = title,
-                        episodeTitle = if (idxEp >= 0) c.getString(idxEp)?.takeIf { it.isNotBlank() } else null,
-                        description = if (idxDesc >= 0) c.getString(idxDesc)?.takeIf { it.isNotBlank() } else null,
-                        posterUri = poster,
-                        intentUri = if (idxIntent >= 0) c.getString(idxIntent)?.takeIf { it.isNotBlank() } else null,
-                        playbackPositionMs = if (idxPos >= 0) c.getLong(idxPos) else 0L,
-                        durationMs = if (idxDur >= 0) c.getLong(idxDur) else 0L,
-                        lastEngagementMs = if (idxTime >= 0) c.getLong(idxTime) else 0L,
-                    )
-                }
-            }
-            val sorted = items.sortedByDescending { it.lastEngagementMs }.take(12)
-            WatchNextResult(
-                items = sorted,
-                status = if (sorted.isEmpty()) WatchNextStatus.EMPTY else WatchNextStatus.AVAILABLE,
             )
+            if (cursor != null) {
+                cursor.use { c ->
+                    readCursorInto(c, tvItems)
+                }
+                tvStatus = if (tvItems.isEmpty()) WatchNextStatus.EMPTY else WatchNextStatus.AVAILABLE
+            }
         } catch (_: SecurityException) {
-            WatchNextResult(emptyList(), WatchNextStatus.PERMISSION_RESTRICTED)
+            tvStatus = WatchNextStatus.PERMISSION_RESTRICTED
         } catch (_: Throwable) {
-            WatchNextResult(emptyList(), WatchNextStatus.PERMISSION_RESTRICTED)
+            tvStatus = WatchNextStatus.PERMISSION_RESTRICTED
+        }
+
+        val apertureItems = loadFromProvider(Uri.parse(APERTURE_WATCH_NEXT_URI_STRING), projection)
+        val merged = dedupeWatchNext(tvItems + apertureItems)
+            .sortedByDescending { it.lastEngagementMs }
+            .take(12)
+
+        WatchNextResult(
+            items = merged,
+            status = when {
+                merged.isNotEmpty() -> WatchNextStatus.AVAILABLE
+                tvStatus == WatchNextStatus.PERMISSION_RESTRICTED -> WatchNextStatus.PERMISSION_RESTRICTED
+                else -> WatchNextStatus.EMPTY
+            },
+        )
+    }
+
+    private fun loadFromProvider(uri: Uri, projection: Array<String>): List<WatchNextItem> = runCatching {
+        val out = mutableListOf<WatchNextItem>()
+        val cursor = context.contentResolver.query(uri, projection, null, null, null) ?: return emptyList()
+        cursor.use { c ->
+            readCursorInto(c, out)
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    private fun readCursorInto(c: android.database.Cursor, out: MutableList<WatchNextItem>) {
+        val idxId = c.getColumnIndex(TvContractCompat.WatchNextPrograms._ID)
+        val idxPkg = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_PACKAGE_NAME)
+        val idxTitle = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_TITLE)
+        val idxEp = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_EPISODE_TITLE)
+        val idxDesc = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION)
+        val idxPoster = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI)
+        val idxThumb = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_THUMBNAIL_URI)
+        val idxIntent = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI)
+        val idxPos = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS)
+        val idxDur = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_DURATION_MILLIS)
+        val idxTime = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS)
+
+        while (c.moveToNext()) {
+            val pkg = if (idxPkg >= 0) c.getString(idxPkg).orEmpty() else ""
+            val title = if (idxTitle >= 0) c.getString(idxTitle).orEmpty() else ""
+            if (title.isBlank()) continue
+            val appName = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+            val poster = (if (idxThumb >= 0) c.getString(idxThumb) else null)
+                ?.takeIf { it.isNotBlank() }
+                ?: (if (idxPoster >= 0) c.getString(idxPoster) else null)?.takeIf { it.isNotBlank() }
+
+            out += WatchNextItem(
+                id = if (idxId >= 0) "${pkg}:${c.getLong(idxId)}" else "$pkg-$title",
+                packageName = pkg,
+                appName = appName,
+                title = title,
+                episodeTitle = if (idxEp >= 0) c.getString(idxEp)?.takeIf { it.isNotBlank() } else null,
+                description = if (idxDesc >= 0) c.getString(idxDesc)?.takeIf { it.isNotBlank() } else null,
+                posterUri = poster,
+                intentUri = if (idxIntent >= 0) c.getString(idxIntent)?.takeIf { it.isNotBlank() } else null,
+                playbackPositionMs = if (idxPos >= 0) c.getLong(idxPos) else 0L,
+                durationMs = if (idxDur >= 0) c.getLong(idxDur) else 0L,
+                lastEngagementMs = if (idxTime >= 0) c.getLong(idxTime) else 0L,
+            )
         }
     }
 
@@ -101,11 +127,20 @@ class WatchNextRepository(private val context: Context) {
             }
         }
         return try {
-            context.contentResolver.registerContentObserver(
-                TvContractCompat.WatchNextPrograms.CONTENT_URI,
-                true,
-                observer,
-            )
+            runCatching {
+                context.contentResolver.registerContentObserver(
+                    TvContractCompat.WatchNextPrograms.CONTENT_URI,
+                    true,
+                    observer,
+                )
+            }
+            runCatching {
+                context.contentResolver.registerContentObserver(
+                    Uri.parse(APERTURE_WATCH_NEXT_URI_STRING),
+                    true,
+                    observer,
+                )
+            }
             observer
         } catch (_: Throwable) {
             null
@@ -129,6 +164,21 @@ class WatchNextRepository(private val context: Context) {
     }
 
     companion object {
+        const val APERTURE_WATCH_NEXT_URI_STRING = "content://cc.xdan.aperture.watchnext/items"
+
+        /** Deduplicates Watch Next rows across TvProvider and direct app providers (like Aperture). */
+        fun dedupeWatchNext(items: List<WatchNextItem>): List<WatchNextItem> {
+            val seen = mutableSetOf<String>()
+            return items.filter { item ->
+                val key = if (!item.intentUri.isNullOrBlank()) {
+                    "${item.packageName}|${item.intentUri}"
+                } else {
+                    "${item.packageName}|${item.title.lowercase()}|${item.episodeTitle.orEmpty().lowercase()}"
+                }
+                seen.add(key)
+            }
+        }
+
         fun sampleItems(): List<WatchNextItem> = listOf(
             WatchNextItem(
                 id = "sample-1",

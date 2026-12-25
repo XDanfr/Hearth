@@ -150,4 +150,28 @@ class LauncherCoreTest {
         assertFalse(UpdateRepository.isNewerVersion("v1.0.0", "1.0"))
         assertFalse(UpdateRepository.isNewerVersion("0.9", "1.0"))
     }
+
+    @Test
+    fun dedupeWatchNextMergesTvProviderAndAppProviderRows() {
+        val fromTv = WatchNextItem(
+            id = "tv:1",
+            packageName = "cc.xdan.aperture",
+            appName = "Aperture",
+            title = "Irena's Vow",
+            intentUri = "intent://watch?key=jellyfin%3A1%3Aabc#Intent;scheme=aperture;end",
+            lastEngagementMs = 2000L,
+        )
+        val fromProviderDup = fromTv.copy(id = "ap:1", lastEngagementMs = 1900L)
+        val unique = fromTv.copy(
+            id = "ap:2",
+            title = "Deadpool",
+            intentUri = "intent://watch?key=jellyfin%3A1%3Adef#Intent;scheme=aperture;end",
+            lastEngagementMs = 1800L,
+        )
+        val result = cc.xdan.materialtv.data.WatchNextRepository.dedupeWatchNext(
+            listOf(fromTv, fromProviderDup, unique),
+        )
+        assertEquals(2, result.size)
+        assertEquals(listOf("Irena's Vow", "Deadpool"), result.map { it.title })
+    }
 }
