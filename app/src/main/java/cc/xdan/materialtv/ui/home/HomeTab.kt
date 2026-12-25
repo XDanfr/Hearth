@@ -384,11 +384,18 @@ private fun WatchSpotlightCarousel(
                             .clickable { onPick(i) },
                     ) {
                         if (!item.posterUri.isNullOrBlank()) {
+                            WatchNextArtworkPlaceholder(item)
                             AsyncImage(
                                 model = item.posterUri,
                                 contentDescription = item.title,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop,
+                                onError = { state ->
+                                    android.util.Log.w(
+                                        "WatchNextArt",
+                                        "Failed to load '${item.title}' (${item.posterUri}): ${state.result.throwable}",
+                                    )
+                                },
                             )
                             Box(
                                 Modifier
@@ -625,11 +632,18 @@ private fun WatchNextCard(
             .clickable(onClick = onClick),
     ) {
         if (!item.posterUri.isNullOrBlank()) {
+            WatchNextArtworkPlaceholder(item, Modifier.padding(bottom = if (item.progressFraction > 0f) 6.dp else 0.dp))
             AsyncImage(
                 model = item.posterUri,
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                onError = { state ->
+                    android.util.Log.w(
+                        "WatchNextArt",
+                        "Failed to load '${item.title}' (${item.posterUri}): ${state.result.throwable}",
+                    )
+                },
             )
             Box(
                 Modifier
