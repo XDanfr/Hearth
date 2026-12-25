@@ -66,6 +66,7 @@ class SettingsStore(private val context: Context) {
         val OVERRIDE_HOME = booleanPreferencesKey("override_home")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val TV_PLATFORM = stringPreferencesKey("tv_platform")
+        val SEASONAL_TOUCHES = booleanPreferencesKey("seasonal_touches")
 
         val FAVOURITES = stringPreferencesKey("favourites_order")
         val SPOTLIGHT_PINS = stringPreferencesKey("spotlight_pins")
@@ -120,6 +121,7 @@ class SettingsStore(private val context: Context) {
             overrideHomeEnabled = p[Keys.OVERRIDE_HOME] ?: false,
             onboardingCompleted = p[Keys.ONBOARDING_DONE] ?: false,
             tvPlatform = p[Keys.TV_PLATFORM]?.let { runCatching { TvPlatform.valueOf(it) }.getOrNull() },
+            seasonalTouches = p[Keys.SEASONAL_TOUCHES] ?: true,
         )
     }
 
@@ -149,6 +151,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.OVERRIDE_HOME] = next.overrideHomeEnabled
             p[Keys.ONBOARDING_DONE] = next.onboardingCompleted
             if (next.tvPlatform != null) p[Keys.TV_PLATFORM] = next.tvPlatform.name else p.remove(Keys.TV_PLATFORM)
+            p[Keys.SEASONAL_TOUCHES] = next.seasonalTouches
             syncPrefs.edit().putBoolean(KEY_OVERRIDE_ENABLED, next.overrideHomeEnabled).apply()
         }
     }

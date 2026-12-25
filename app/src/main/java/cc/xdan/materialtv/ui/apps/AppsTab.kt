@@ -47,6 +47,7 @@ import cc.xdan.materialtv.ui.components.tonalBackdropColors
 import cc.xdan.materialtv.ui.theme.Axes
 import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
+import cc.xdan.materialtv.ui.theme.seasonalSnowCap
 
 enum class AppFilter(val label: String) {
     ALL("All"),
@@ -168,6 +169,13 @@ private fun AppGridCard(
             .aspectRatio(16f / 9f)
             .pressBounce(LocalPressPulse.current, focused)
             .focusEmphasis(focused, baseCorner = 18.dp, focusedCorner = 26.dp, scale = 1.07f)
+            .seasonalSnowCap(
+                cornerInset = 18.dp,
+                maxHeight = 4.4.dp,
+                shedVersion = if (focused) LocalPressPulse.current else 0,
+                seedBias = app.packageName.hashCode(),
+                catchChance = 0.52f,
+            )
             .clickable(onClick = onClick),
     ) {
         Box(

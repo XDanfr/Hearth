@@ -33,6 +33,7 @@ import cc.xdan.materialtv.ui.components.focusEmphasis
 import cc.xdan.materialtv.ui.components.pressBounce
 import cc.xdan.materialtv.ui.theme.Axes
 import cc.xdan.materialtv.ui.theme.flex
+import cc.xdan.materialtv.ui.theme.seasonalSnowCap
 
 data class SettingEntry(
     val section: String,
@@ -107,6 +108,13 @@ fun SettingsTab(
                             .fillMaxWidth()
                             .pressBounce(LocalPressPulse.current, focused, depth = 0.98f)
                             .focusEmphasis(focused, 18.dp, 22.dp, 1.015f)
+                            .seasonalSnowCap(
+                                cornerInset = 16.dp,
+                                maxHeight = 4.2.dp,
+                                shedVersion = if (focused) LocalPressPulse.current else 0,
+                                seedBias = entry.title.hashCode(),
+                                catchChance = 0.50f,
+                            )
                             .clickable { onSelect(idx); entry.onActivate() },
                         shape = RoundedCornerShape(18.dp),
                         color = if (focused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,

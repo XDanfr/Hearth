@@ -57,6 +57,7 @@ import cc.xdan.materialtv.ui.components.pressBounce
 import cc.xdan.materialtv.ui.theme.Axes
 import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
+import cc.xdan.materialtv.ui.theme.seasonalSnowCap
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
@@ -264,6 +265,13 @@ private fun EqualWidgetCard(
             .height(152.dp)
             .pressBounce(LocalPressPulse.current, focused)
             .focusEmphasis(focused, 24.dp, 28.dp, 1.04f)
+            .seasonalSnowCap(
+                cornerInset = 22.dp,
+                maxHeight = 4.6.dp,
+                shedVersion = if (focused) LocalPressPulse.current else 0,
+                seedBias = label.hashCode(),
+                catchChance = 0.54f,
+            )
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
         color = lerp(cs.surfaceContainerHigh, cs.primaryContainer, if (focused) 0.36f else 0.14f),
@@ -327,6 +335,13 @@ private fun ShortcutTile(
             .height(68.dp)
             .pressBounce(LocalPressPulse.current, focused)
             .focusEmphasis(focused, 20.dp, 24.dp, 1.04f)
+            .seasonalSnowCap(
+                cornerInset = 16.dp,
+                maxHeight = 4.0.dp,
+                shedVersion = if (focused) LocalPressPulse.current else 0,
+                seedBias = title.hashCode(),
+                catchChance = 0.52f,
+            )
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = when {

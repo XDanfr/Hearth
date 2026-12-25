@@ -93,6 +93,7 @@ import cc.xdan.materialtv.ui.theme.Axes
 import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.reactive
+import cc.xdan.materialtv.ui.theme.seasonalSnowCap
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -361,7 +362,14 @@ private fun WatchSpotlightCarousel(
                         .offset(x = x)
                         .width(w)
                         .fillMaxHeight()
-                        .pressBounce(LocalPressPulse.current, current && focused, depth = 0.96f),
+                        .pressBounce(LocalPressPulse.current, current && focused, depth = 0.96f)
+                        .seasonalSnowCap(
+                            cornerInset = 24.dp,
+                            maxHeight = 5.0.dp,
+                            shedVersion = if (current && focused) LocalPressPulse.current else 0,
+                            seedBias = item.id.hashCode(),
+                            catchChance = 0.56f,
+                        ),
                 ) {
                     val shape = RoundedCornerShape(28.dp)
                     Box(
@@ -495,6 +503,13 @@ fun ExpandingAppCard(
                 focusedCorner = 26.dp,
                 scale = if (isWide) 1.03f else 1.06f,
             )
+            .seasonalSnowCap(
+                cornerInset = 18.dp,
+                maxHeight = 4.4.dp,
+                shedVersion = if (focused) LocalPressPulse.current else 0,
+                seedBias = app.packageName.hashCode(),
+                catchChance = 0.52f,
+            )
             .background(bgBrush)
             .clickable(onClick = onClick),
     ) {
@@ -600,6 +615,13 @@ private fun WatchNextCard(
             .height(h)
             .pressBounce(LocalPressPulse.current, focused)
             .focusEmphasis(focused, baseCorner = 18.dp, focusedCorner = 26.dp, scale = 1.05f)
+            .seasonalSnowCap(
+                cornerInset = 18.dp,
+                maxHeight = 4.4.dp,
+                shedVersion = if (focused) LocalPressPulse.current else 0,
+                seedBias = item.id.hashCode(),
+                catchChance = 0.52f,
+            )
             .clickable(onClick = onClick),
     ) {
         if (!item.posterUri.isNullOrBlank()) {
@@ -718,6 +740,13 @@ private fun HomeWidgetCard(
             .height(124.dp)
             .pressBounce(LocalPressPulse.current, focused)
             .focusEmphasis(focused, baseCorner = 22.dp, focusedCorner = 28.dp, scale = 1.05f)
+            .seasonalSnowCap(
+                cornerInset = 20.dp,
+                maxHeight = 4.4.dp,
+                shedVersion = if (focused) LocalPressPulse.current else 0,
+                seedBias = kind.ordinal * 31 + 7,
+                catchChance = 0.52f,
+            )
             .clickable(onClick = onClick),
         color = bg,
     ) {

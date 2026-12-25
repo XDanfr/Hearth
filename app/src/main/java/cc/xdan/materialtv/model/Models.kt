@@ -178,6 +178,7 @@ data class LauncherSettings(
     val overrideHomeEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val tvPlatform: TvPlatform? = null,
+    val seasonalTouches: Boolean = true,
 )
 
 val AccentPresets: List<Pair<String, Long>> = listOf(
