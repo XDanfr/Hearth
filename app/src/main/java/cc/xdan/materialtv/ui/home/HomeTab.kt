@@ -159,8 +159,14 @@ fun HomeTab(
                         } else {
                             val spotApps = spotlight.filterIsInstance<SpotlightEntry.App>().map { it.item }
                             val spotState = rememberLazyListState()
-                            LaunchedEffect(spotIdx) {
-                                spotState.animateScrollToItem((spotIdx - 1).coerceAtLeast(0))
+                            LaunchedEffect(spotIdx, spotApps.size) {
+                                if (spotApps.isEmpty()) return@LaunchedEffect
+                                val isLast = spotIdx >= spotApps.lastIndex
+                                spotState.animateScrollToItem(if (isLast) spotIdx else (spotIdx - 1).coerceAtLeast(0))
+                                if (isLast) {
+                                    delay(160L)
+                                    spotState.animateScrollToItem(spotIdx)
+                                }
                             }
                             LazyRow(
                                 state = spotState,
@@ -217,8 +223,19 @@ fun HomeTab(
                     )
                     val rowState = rememberLazyListState()
                     val col = cols[r] ?: 0
-                    LaunchedEffect(col) {
-                        rowState.animateScrollToItem((col - 1).coerceAtLeast(0))
+                    val itemCount = when (shelf) {
+                        is HomeShelf.ContinueWatching -> shelf.items.size
+                        is HomeShelf.Apps -> shelf.apps.size
+                        is HomeShelf.Widgets -> shelf.kinds.size
+                    }
+                    LaunchedEffect(col, itemCount) {
+                        if (itemCount == 0) return@LaunchedEffect
+                        val isLast = col >= itemCount - 1
+                        rowState.animateScrollToItem(if (isLast) col else (col - 1).coerceAtLeast(0))
+                        if (isLast) {
+                            delay(160L)
+                            rowState.animateScrollToItem(col)
+                        }
                     }
                     when (shelf) {
                         is HomeShelf.ContinueWatching -> {

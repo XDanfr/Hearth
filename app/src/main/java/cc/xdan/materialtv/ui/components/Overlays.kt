@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
@@ -26,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,6 +119,127 @@ fun MenuOverlay(
                                 ),
                                 color = if (focused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Option entry for [OptionPickerOverlay]. */
+data class PickerOption(
+    val label: String,
+    val swatchArgb: Long? = null,
+    val selected: Boolean = false,
+)
+
+/** Expressive 10-foot picker modal used by multi-choice settings. */
+@Composable
+fun OptionPickerOverlay(
+    title: String,
+    options: List<PickerOption>,
+    focusIdx: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    LaunchedEffect(focusIdx) {
+        if (focusIdx in options.indices) {
+            listState.animateScrollToItem(focusIdx)
+        }
+    }
+    AnimatedVisibility(true, enter = fadeIn() + scaleIn(initialScale = 0.96f), exit = fadeOut()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.64f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(min = 400.dp, max = 520.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(32.dp),
+                color = cs.surfaceContainer,
+                tonalElevation = 8.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall.emphasized(220f),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.heightIn(max = 460.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        itemsIndexed(options) { idx, option ->
+                            val focused = idx == focusIdx
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressBounce(LocalPressPulse.current, focused, depth = 0.96f)
+                                    .focusEmphasis(focused, 18.dp, 22.dp, 1.03f)
+                                    .clickable { onPick(idx) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (focused) cs.primaryContainer else cs.surfaceContainerHigh,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        option.swatchArgb?.let { argb ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(argb)),
+                                            )
+                                        }
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.titleMedium.flex(
+                                                Axes(
+                                                    wght = when {
+                                                        focused -> 760f
+                                                        option.selected -> 680f
+                                                        else -> 520f
+                                                    },
+                                                    wdth = if (focused) 104f else 98f,
+                                                    rond = 100f,
+                                                ),
+                                            ),
+                                            color = if (focused) cs.onPrimaryContainer else cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (option.selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = if (focused) cs.onPrimaryContainer else cs.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

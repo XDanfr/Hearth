@@ -93,6 +93,8 @@ import cc.xdan.materialtv.ui.apps.AppsTab
 import cc.xdan.materialtv.ui.components.LocalPressPulse
 import cc.xdan.materialtv.ui.components.MenuOverlay
 import cc.xdan.materialtv.ui.components.OnboardingOverlay
+import cc.xdan.materialtv.ui.components.OptionPickerOverlay
+import cc.xdan.materialtv.ui.components.PickerOption
 import cc.xdan.materialtv.ui.components.PRESS_DELAY_MS
 import cc.xdan.materialtv.ui.components.SearchHit
 import cc.xdan.materialtv.ui.components.SearchOverlay
@@ -138,6 +140,12 @@ private sealed interface Overlay {
     data class ShelfOrder(val focus: Int = 0) : Overlay
     data class Onboarding(val focus: Int = 5) : Overlay
     data class Update(val release: ReleaseInfo, val focus: Int = 0) : Overlay
+    data class OptionPicker(
+        val title: String,
+        val options: List<PickerOption>,
+        val focus: Int,
+        val onSelect: (Int) -> Unit,
+    ) : Overlay
 }
 
 private sealed interface RenameTarget {
@@ -415,14 +423,30 @@ fun LauncherScreen(
             // Appearance
             SettingEntry("Appearance", "Theme mode", settings.themeMode.label, onActivate = {
                 val list = ThemeMode.entries
-                scope.launch { settingsStore.updateSettings { it.copy(themeMode = list[(it.themeMode.ordinal + 1) % list.size]) } }
+                overlays += Overlay.OptionPicker(
+                    title = "Theme mode",
+                    options = list.map { PickerOption(it.label, selected = it == settings.themeMode) },
+                    focus = settings.themeMode.ordinal,
+                    onSelect = { idx ->
+                        val picked = list.getOrNull(idx) ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(themeMode = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val list = ThemeMode.entries
                 scope.launch { settingsStore.updateSettings { it.copy(themeMode = list[(it.themeMode.ordinal + d + list.size) % list.size]) } }
             }),
             SettingEntry("Appearance", "Palette style", settings.palettePreset.label, onActivate = {
                 val list = PalettePreset.entries
-                scope.launch { settingsStore.updateSettings { it.copy(palettePreset = list[(it.palettePreset.ordinal + 1) % list.size]) } }
+                overlays += Overlay.OptionPicker(
+                    title = "Palette style",
+                    options = list.map { PickerOption(it.label, selected = it == settings.palettePreset) },
+                    focus = settings.palettePreset.ordinal,
+                    onSelect = { idx ->
+                        val picked = list.getOrNull(idx) ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(palettePreset = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val list = PalettePreset.entries
                 scope.launch { settingsStore.updateSettings { it.copy(palettePreset = list[(it.palettePreset.ordinal + d + list.size) % list.size]) } }
@@ -431,9 +455,18 @@ fun LauncherScreen(
                 scope.launch { settingsStore.updateSettings { it.copy(colorFromFocused = !it.colorFromFocused) } }
             }),
             SettingEntry("Appearance", "Accent color", accentNameFor(settings.seedColorArgb), swatchArgb = settings.seedColorArgb, onActivate = {
-                val idx = AccentPresets.indexOfFirst { it.second == settings.seedColorArgb }.coerceAtLeast(0)
-                val next = AccentPresets[(idx + 1) % AccentPresets.size].second
-                scope.launch { settingsStore.updateSettings { it.copy(seedColorArgb = next) } }
+                val currentIdx = AccentPresets.indexOfFirst { it.second == settings.seedColorArgb }.coerceAtLeast(0)
+                overlays += Overlay.OptionPicker(
+                    title = "Accent color",
+                    options = AccentPresets.map { (name, argb) ->
+                        PickerOption(name, swatchArgb = argb, selected = argb == settings.seedColorArgb)
+                    },
+                    focus = currentIdx,
+                    onSelect = { idx ->
+                        val picked = AccentPresets.getOrNull(idx)?.second ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(seedColorArgb = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val idx = AccentPresets.indexOfFirst { it.second == settings.seedColorArgb }.coerceAtLeast(0)
                 val next = AccentPresets[(idx + d + AccentPresets.size) % AccentPresets.size].second
@@ -441,7 +474,15 @@ fun LauncherScreen(
             }),
             SettingEntry("Appearance", "Backdrop", settings.backdropIntensity.label, onActivate = {
                 val list = BackdropIntensity.entries
-                scope.launch { settingsStore.updateSettings { it.copy(backdropIntensity = list[(it.backdropIntensity.ordinal + 1) % list.size]) } }
+                overlays += Overlay.OptionPicker(
+                    title = "Backdrop",
+                    options = list.map { PickerOption(it.label, selected = it == settings.backdropIntensity) },
+                    focus = settings.backdropIntensity.ordinal,
+                    onSelect = { idx ->
+                        val picked = list.getOrNull(idx) ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(backdropIntensity = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val list = BackdropIntensity.entries
                 scope.launch { settingsStore.updateSettings { it.copy(backdropIntensity = list[(it.backdropIntensity.ordinal + d + list.size) % list.size]) } }
@@ -453,21 +494,45 @@ fun LauncherScreen(
             // Home & Layout
             SettingEntry("Home & Layout", "Top spotlight", settings.spotlightMode.label, onActivate = {
                 val list = SpotlightMode.entries
-                scope.launch { settingsStore.updateSettings { it.copy(spotlightMode = list[(it.spotlightMode.ordinal + 1) % list.size]) } }
+                overlays += Overlay.OptionPicker(
+                    title = "Top spotlight",
+                    options = list.map { PickerOption(it.label, selected = it == settings.spotlightMode) },
+                    focus = settings.spotlightMode.ordinal,
+                    onSelect = { idx ->
+                        val picked = list.getOrNull(idx) ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(spotlightMode = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val list = SpotlightMode.entries
                 scope.launch { settingsStore.updateSettings { it.copy(spotlightMode = list[(it.spotlightMode.ordinal + d + list.size) % list.size]) } }
             }),
             SettingEntry("Home & Layout", "Shelf card style", settings.shelfCardStyle.label, onActivate = {
                 val list = ShelfCardStyle.entries
-                scope.launch { settingsStore.updateSettings { it.copy(shelfCardStyle = list[(it.shelfCardStyle.ordinal + 1) % list.size]) } }
+                overlays += Overlay.OptionPicker(
+                    title = "Shelf card style",
+                    options = list.map { PickerOption(it.label, selected = it == settings.shelfCardStyle) },
+                    focus = settings.shelfCardStyle.ordinal,
+                    onSelect = { idx ->
+                        val picked = list.getOrNull(idx) ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(shelfCardStyle = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val list = ShelfCardStyle.entries
                 scope.launch { settingsStore.updateSettings { it.copy(shelfCardStyle = list[(it.shelfCardStyle.ordinal + d + list.size) % list.size]) } }
             }),
             SettingEntry("Home & Layout", "Card size", settings.cardSize.label, onActivate = {
                 val list = CardSize.entries
-                scope.launch { settingsStore.updateSettings { it.copy(cardSize = list[(it.cardSize.ordinal + 1) % list.size]) } }
+                overlays += Overlay.OptionPicker(
+                    title = "Card size",
+                    options = list.map { PickerOption(it.label, selected = it == settings.cardSize) },
+                    focus = settings.cardSize.ordinal,
+                    onSelect = { idx ->
+                        val picked = list.getOrNull(idx) ?: return@OptionPicker
+                        scope.launch { settingsStore.updateSettings { it.copy(cardSize = picked) } }
+                    },
+                )
             }, onStep = { d ->
                 val list = CardSize.entries
                 scope.launch { settingsStore.updateSettings { it.copy(cardSize = list[(it.cardSize.ordinal + d + list.size) % list.size]) } }
@@ -763,6 +828,21 @@ fun LauncherScreen(
                         TvNav.UP, TvNav.DOWN -> overlays[overlays.lastIndex] = top.copy(focus = 1 - top.focus)
                         TvNav.CONFIRM -> if (top.focus == 0) startUpdateDownload(top) else overlays.remove(top)
                         else -> {}
+                    }
+                }
+                is Overlay.OptionPicker -> {
+                    val count = top.options.size
+                    if (count > 0) {
+                        when (nav) {
+                            TvNav.UP -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus - 1 + count) % count)
+                            TvNav.DOWN -> overlays[overlays.lastIndex] = top.copy(focus = (top.focus + 1) % count)
+                            TvNav.CONFIRM -> {
+                                top.onSelect(top.focus)
+                                overlays.remove(top)
+                            }
+                            TvNav.MENU -> overlays.remove(top)
+                            else -> {}
+                        }
                     }
                 }
                 is Overlay.Power -> {
@@ -1121,6 +1201,16 @@ fun LauncherScreen(
                         progress = downloadProgress,
                         focusIdx = overlay.focus,
                         onAction = { idx -> if (idx == 0) startUpdateDownload(overlay) else overlays.remove(overlay) },
+                        onDismiss = { overlays.remove(overlay) },
+                    )
+                    is Overlay.OptionPicker -> OptionPickerOverlay(
+                        title = overlay.title,
+                        options = overlay.options,
+                        focusIdx = overlay.focus,
+                        onPick = { idx ->
+                            overlay.onSelect(idx)
+                            overlays.remove(overlay)
+                        },
                         onDismiss = { overlays.remove(overlay) },
                     )
                     is Overlay.Power -> MenuOverlay(
