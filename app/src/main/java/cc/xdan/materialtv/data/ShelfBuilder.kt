@@ -1,6 +1,8 @@
 package cc.xdan.materialtv.data
 
+import cc.xdan.materialtv.model.AppCategoryOptions
 import cc.xdan.materialtv.model.AppItem
+import cc.xdan.materialtv.model.AppSortOrder
 import cc.xdan.materialtv.model.LauncherSettings
 import cc.xdan.materialtv.model.ShelfIds
 import cc.xdan.materialtv.model.SpotlightMode
@@ -50,8 +52,14 @@ object ShelfBuilder {
     fun mergeApps(raw: List<AppItem>, meta: UserAppMeta): List<AppItem> {
         val favIndex = meta.favourites.withIndex().associate { (i, pkg) -> pkg to i }
         return raw.map { app ->
+            val catOverride = meta.customCategories[app.packageName]?.takeIf { it.isNotBlank() && it != AppCategoryOptions.AUTO }
+            val resolvedCategory = catOverride ?: app.category
+            val resolvedIsGame = if (catOverride != null) catOverride == AppCategoryOptions.GAME else app.isGame
             app.copy(
                 customLabel = meta.customLabels[app.packageName],
+                customCategory = catOverride,
+                category = resolvedCategory,
+                isGame = resolvedIsGame,
                 isFavourite = favIndex.containsKey(app.packageName),
                 favouriteOrder = favIndex[app.packageName] ?: Int.MAX_VALUE,
                 isSpotlightPinned = app.packageName in meta.spotlightPins,
@@ -60,6 +68,24 @@ object ShelfBuilder {
                 launchCount = meta.launchCounts[app.packageName] ?: 0,
             )
         }
+    }
+
+    fun sortApps(apps: List<AppItem>, order: AppSortOrder): List<AppItem> = when (order) {
+        AppSortOrder.ALPHA -> apps.sortedBy { it.displayLabel.lowercase() }
+        AppSortOrder.RECENT -> apps.sortedWith(
+            compareByDescending<AppItem> { it.lastLaunchedAt ?: 0L }
+                .thenBy { it.displayLabel.lowercase() },
+        )
+        AppSortOrder.MOST_USED -> apps.sortedWith(
+            compareByDescending<AppItem> { it.launchCount }
+                .thenByDescending { it.lastLaunchedAt ?: 0L }
+                .thenBy { it.displayLabel.lowercase() },
+        )
+        AppSortOrder.FAVOURITES_FIRST -> apps.sortedWith(
+            compareByDescending<AppItem> { it.isFavourite }
+                .thenBy { it.favouriteOrder }
+                .thenBy { it.displayLabel.lowercase() },
+        )
     }
 
     fun buildShelves(
@@ -83,8 +109,9 @@ object ShelfBuilder {
             available[ShelfIds.FAVOURITES] = HomeShelf.Apps(ShelfIds.FAVOURITES, "Favourites", favs, isFavourites = true)
         }
 
-        if (settings.showHomeWidgets) {
-            available[ShelfIds.WIDGETS] = HomeShelf.Widgets()
+        val activeHomeWidgets = WidgetKind.entries.filter { it in settings.pinnedHomeWidgets }
+        if (settings.showHomeWidgets && activeHomeWidgets.isNotEmpty()) {
+            available[ShelfIds.WIDGETS] = HomeShelf.Widgets(kinds = activeHomeWidgets)
         }
 
         val recents = visible.filter { (it.lastLaunchedAt ?: 0L) > 0L }.sortedByDescending { it.lastLaunchedAt }.take(12)

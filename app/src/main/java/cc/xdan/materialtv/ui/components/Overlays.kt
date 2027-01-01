@@ -56,6 +56,8 @@ import cc.xdan.materialtv.model.ThemeMode
 import cc.xdan.materialtv.model.TvPlatform
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.ui.theme.Axes
+import cc.xdan.materialtv.ui.theme.HearthEmphasizedType
+import cc.xdan.materialtv.ui.theme.HearthShapes
 import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.reactive
@@ -107,25 +109,28 @@ fun MenuOverlay(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
-                    items.forEachIndexed { idx, label ->
-                        val focused = idx == focusIdx
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .pressBounce(LocalPressPulse.current, focused, depth = 0.96f)
-                                .focusEmphasis(focused, 18.dp, 22.dp, 1.03f)
-                                .clickable { onPick(idx) },
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Text(
-                                text = label,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                                style = MaterialTheme.typography.titleMedium.flex(
-                                    Axes(wght = if (focused) 760f else 520f, wdth = if (focused) 104f else 98f, rond = 100f),
-                                ),
-                                color = if (focused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        items.forEachIndexed { idx, label ->
+                            val focused = idx == focusIdx
+                            val shape = HearthShapes.segmentedItemShape(idx, items.size, outer = 24.dp, inner = 6.dp)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressBounce(LocalPressPulse.current, focused, depth = 0.96f)
+                                    .focusEmphasisShape(focused, shape, 1.02f)
+                                    .clickable { onPick(idx) },
+                                shape = shape,
+                                color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = label,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                    style = MaterialTheme.typography.titleMedium.flex(
+                                        Axes(wght = if (focused) 760f else 520f, wdth = if (focused) 104f else 98f, rond = 100f),
+                                    ),
+                                    color = if (focused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
@@ -188,17 +193,18 @@ fun OptionPickerOverlay(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.heightIn(max = 460.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         itemsIndexed(options) { idx, option ->
                             val focused = idx == focusIdx
+                            val shape = HearthShapes.segmentedItemShape(idx, options.size, outer = 24.dp, inner = 6.dp)
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .pressBounce(LocalPressPulse.current, focused, depth = 0.96f)
-                                    .focusEmphasis(focused, 18.dp, 22.dp, 1.03f)
+                                    .focusEmphasisShape(focused, shape, 1.02f)
                                     .clickable { onPick(idx) },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = shape,
                                 color = if (focused) cs.primaryContainer else cs.surfaceContainerHigh,
                             ) {
                                 Row(
@@ -299,38 +305,41 @@ fun ShelfOrderOverlay(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
-                shelfOrder.forEachIndexed { idx, id ->
-                    val focused = idx == focusIdx
-                    val hidden = id in hiddenShelves
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusEmphasis(focused, 16.dp, 20.dp, 1.02f)
-                            .clickable { onToggle(id) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (focused) cs.primaryContainer else cs.surfaceContainerHigh,
-                    ) {
-                        Row(
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    shelfOrder.forEachIndexed { idx, id ->
+                        val focused = idx == focusIdx
+                        val hidden = id in hiddenShelves
+                        val shape = HearthShapes.segmentedItemShape(idx, shelfOrder.size, outer = 24.dp, inner = 6.dp)
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .focusEmphasisShape(focused, shape, 1.02f)
+                                .clickable { onToggle(id) },
+                            shape = shape,
+                            color = if (focused) cs.primaryContainer else cs.surfaceContainerHigh,
                         ) {
-                            Text(
-                                text = "${idx + 1}.  ${ShelfIds.labelFor(id)}",
-                                style = MaterialTheme.typography.titleMedium.flex(
-                                    Axes(wght = if (focused) 740f else 540f, rond = 90f),
-                                ),
-                                color = if (hidden) cs.onSurfaceVariant.copy(alpha = 0.55f)
-                                else if (focused) cs.onPrimaryContainer else cs.onSurface,
-                            )
-                            Icon(
-                                imageVector = if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null,
-                                tint = if (hidden) cs.onSurfaceVariant.copy(alpha = 0.55f) else cs.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${idx + 1}.  ${ShelfIds.labelFor(id)}",
+                                    style = MaterialTheme.typography.titleMedium.flex(
+                                        Axes(wght = if (focused) 740f else 540f, rond = 90f),
+                                    ),
+                                    color = if (hidden) cs.onSurfaceVariant.copy(alpha = 0.55f)
+                                    else if (focused) cs.onPrimaryContainer else cs.onSurface,
+                                )
+                                Icon(
+                                    imageVector = if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = null,
+                                    tint = if (hidden) cs.onSurfaceVariant.copy(alpha = 0.55f) else cs.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }

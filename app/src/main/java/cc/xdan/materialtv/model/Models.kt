@@ -1,6 +1,27 @@
 package cc.xdan.materialtv.model
 
 import androidx.compose.runtime.Immutable
+import java.time.LocalDate
+import java.time.Month
+
+object SeasonalSchedule {
+    fun isSeasonalTouchesSeason(today: LocalDate = LocalDate.now()): Boolean =
+        today.month == Month.DECEMBER
+
+    fun seasonPeriod(today: LocalDate = LocalDate.now()): String =
+        if (today.month == Month.DECEMBER) "${today.year}-dec" else "${today.year}-off"
+
+    fun resolveSeasonalTouches(
+        storedEnabled: Boolean?,
+        storedPeriod: String?,
+        today: LocalDate = LocalDate.now(),
+    ): Boolean =
+        if (storedPeriod == seasonPeriod(today) && storedEnabled != null) {
+            storedEnabled
+        } else {
+            isSeasonalTouchesSeason(today)
+        }
+}
 
 enum class ThemeMode(val label: String) {
     DARK("Dark"),
@@ -16,6 +37,43 @@ enum class PalettePreset(val label: String) {
     NEUTRAL("Neutral"),
     FIDELITY("Fidelity"),
     MONOCHROME("Monochrome"),
+}
+
+enum class ClockStyle(val label: String) {
+    EXPRESSIVE("Expressive Pill"),
+    COMPACT("Compact"),
+    MINIMAL("Minimal"),
+}
+
+enum class AppSortOrder(val label: String) {
+    ALPHA("A–Z"),
+    RECENT("Recently Used"),
+    MOST_USED("Most Used"),
+    FAVOURITES_FIRST("Favourites First"),
+}
+
+object AppCategoryOptions {
+    const val AUTO = "Auto"
+    const val VIDEO = "Video"
+    const val GAME = "Game"
+    const val MUSIC = "Music"
+    const val UTILITY = "Utility"
+
+    val all: List<Pair<String, String>> = listOf(
+        AUTO to "Auto (detect)",
+        VIDEO to "Streaming / Video",
+        GAME to "Games",
+        MUSIC to "Music & Audio",
+        UTILITY to "Utilities & Apps",
+    )
+
+    fun displayName(category: String): String = when (category) {
+        VIDEO -> "Streaming"
+        GAME -> "Games"
+        MUSIC -> "Music"
+        UTILITY -> "Utilities"
+        else -> category
+    }
 }
 
 enum class BackdropIntensity(val label: String) {
@@ -110,6 +168,7 @@ data class AppItem(
     val isTvApp: Boolean = false,
     val isGame: Boolean = false,
     val category: String = "App",
+    val customCategory: String? = null,
     val hasBanner: Boolean = false,
     val dominantColor: Int? = null,
     val lastLaunchedAt: Long? = null,
@@ -120,6 +179,7 @@ data class AppItem(
     val isHidden: Boolean = false,
 ) {
     val displayLabel: String get() = customLabel?.takeIf { it.isNotBlank() } ?: label
+    val displayCategory: String get() = AppCategoryOptions.displayName(category)
 }
 
 @Immutable
@@ -157,9 +217,10 @@ data class PinnedAppWidget(
 @Immutable
 data class LauncherSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val palettePreset: PalettePreset = PalettePreset.TONAL_SPOT,
+    val palettePreset: PalettePreset = PalettePreset.EXPRESSIVE,
     val colorFromFocused: Boolean = false,
-    val seedColorArgb: Long = 0xFF7BD88FL,
+    val ambientFocusGlow: Boolean = true,
+    val seedColorArgb: Long = 0xFFFF7854L,
     val backdropIntensity: BackdropIntensity = BackdropIntensity.SUBTLE,
     val reduceMotion: Boolean = false,
     val spotlightMode: SpotlightMode = SpotlightMode.CONTINUE_WATCHING,
@@ -168,7 +229,11 @@ data class LauncherSettings(
     val showGreeting: Boolean = true,
     val userName: String = "",
     val showClock: Boolean = true,
+    val clock24Hour: Boolean = true,
+    val clockStyle: ClockStyle = ClockStyle.EXPRESSIVE,
+    val appsSortOrder: AppSortOrder = AppSortOrder.ALPHA,
     val showHomeWidgets: Boolean = true,
+    val pinnedHomeWidgets: Set<WidgetKind> = WidgetKind.entries.toSet(),
     val separateGames: Boolean = true,
     val groupByCategory: Boolean = false,
     val shelfOrder: List<String> = ShelfIds.defaultOrder,
@@ -179,25 +244,31 @@ data class LauncherSettings(
     val overrideHomeEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val tvPlatform: TvPlatform? = null,
-    val seasonalTouches: Boolean = true,
+    val seasonalTouches: Boolean = SeasonalSchedule.isSeasonalTouchesSeason(),
 )
 
 val AccentPresets: List<Pair<String, Long>> = listOf(
-    "Mint" to 0xFF7BD88FL,
+    "Hearth Ember" to 0xFFFF7854L,
+    "Forest" to 0xFF5CD67AL,
     "Ocean" to 0xFF66B2FFL,
-    "Coral" to 0xFFFF8A75L,
-    "Amber" to 0xFFFFC857L,
     "Violet" to 0xFFC59BFFL,
     "Rose" to 0xFFFF6B8BL,
+    "Amber" to 0xFFFFC857L,
+    "Midnight Indigo" to 0xFF7B8EFFL,
+    "Mint" to 0xFF7BD88FL,
+    "Coral" to 0xFFFF8A75L,
     "Teal" to 0xFF5CE1E6L,
     "Lime" to 0xFFC7F464L,
 )
 
+@Immutable
 data class SystemSnapshot(
     val networkLabel: String = "Offline",
     val isConnected: Boolean = false,
     val isWifi: Boolean = false,
     val isEthernet: Boolean = false,
+    val bluetoothAudioConnected: Boolean = false,
+    val audioOutputLabel: String? = null,
     val storageUsedGb: Float = 0f,
     val storageTotalGb: Float = 1f,
     val memoryUsedGb: Float = 0f,

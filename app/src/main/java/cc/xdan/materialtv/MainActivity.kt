@@ -39,6 +39,7 @@ import cc.xdan.materialtv.model.SystemSnapshot
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.model.WatchNextStatus
 import cc.xdan.materialtv.ui.LauncherScreen
+import cc.xdan.materialtv.ui.settings.PaletteSelection
 import cc.xdan.materialtv.ui.theme.LocalArtworkSeed
 import cc.xdan.materialtv.ui.theme.MaterialTvTheme
 import kotlinx.coroutines.launch
@@ -124,6 +125,15 @@ class MainActivity : ComponentActivity() {
             }
 
             val seedState = remember { mutableStateOf<Color?>(null) }
+            var palettePreview by remember { mutableStateOf<PaletteSelection?>(null) }
+            val themedSettings = remember(persisted.settings, palettePreview) {
+                palettePreview?.let { preview ->
+                    persisted.settings.copy(
+                        seedColorArgb = preview.seedColorArgb,
+                        colorFromFocused = preview.colorFromFocused,
+                    )
+                } ?: persisted.settings
+            }
 
             LaunchedEffect(Unit) {
                 refreshSystem()
@@ -131,7 +141,7 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalArtworkSeed provides seedState) {
                 MaterialTvTheme(
-                    settings = persisted.settings,
+                    settings = themedSettings,
                     artworkSeed = seedState.value,
                 ) {
                     LauncherScreen(
@@ -153,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         onRefreshSystem = ::refreshSystem,
                         onAddAppWidget = ::launchWidgetPicker,
                         onRemoveAppWidget = ::removeWidget,
+                        onPalettePreviewChange = { palettePreview = it },
                     )
                 }
             }
