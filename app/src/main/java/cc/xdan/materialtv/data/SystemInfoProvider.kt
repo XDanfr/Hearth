@@ -2,8 +2,11 @@ package cc.xdan.materialtv.data
 
 import android.app.ActivityManager
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import cc.xdan.materialtv.model.SystemSnapshot
@@ -22,6 +25,22 @@ object SystemInfoProvider {
             isConnected -> "Online"
             else -> "Offline"
         }
+
+        val (btAudio, audioLabel) = runCatching {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val outputs = audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
+            val btDevice = outputs.firstOrNull { d ->
+                d.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    d.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        (d.type == AudioDeviceInfo.TYPE_BLE_HEADSET || d.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+            }
+            if (btDevice != null) {
+                true to btDevice.productName?.toString()?.takeIf { it.isNotBlank() }
+            } else {
+                false to null
+            }
+        }.getOrDefault(false to null)
 
         val (storageUsed, storageTotal) = runCatching {
             val stat = StatFs(Environment.getDataDirectory().path)
@@ -44,6 +63,8 @@ object SystemInfoProvider {
             isConnected = isConnected,
             isWifi = isWifi,
             isEthernet = isEthernet,
+            bluetoothAudioConnected = btAudio,
+            audioOutputLabel = audioLabel,
             storageUsedGb = storageUsed,
             storageTotalGb = storageTotal,
             memoryUsedGb = memUsed,

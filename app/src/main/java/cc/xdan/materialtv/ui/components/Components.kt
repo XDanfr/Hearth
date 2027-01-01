@@ -1,12 +1,12 @@
 package cc.xdan.materialtv.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,9 +16,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cc.xdan.materialtv.ui.theme.HearthMotion
+import cc.xdan.materialtv.ui.theme.HearthShapes
+import cc.xdan.materialtv.ui.theme.LocalReduceMotion
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Bumped on remote/keyboard confirm so the focused control plays a press bounce. */
 val LocalPressPulse = compositionLocalOf { 0 }
@@ -27,26 +34,34 @@ val LocalPressPulse = compositionLocalOf { 0 }
 const val PRESS_DELAY_MS = 100L
 
 /**
- * Lightweight 60fps focus emphasis tuned for Mali-G31 Google TV GPUs:
- * - Static remembered RoundedCornerShape (no per-frame stencil mask regeneration)
- * - Constant 3.dp padding (no per-frame measure/layout passes)
- * - Direct GPU transform scale via graphicsLayer
+ * Expressive 60fps D-pad focus emphasis tuned for Android TV & Fire TV GPUs:
+ * - `HearthMotion.fastSpatial` spring scale (respects Reduce Motion)
+ * - `HearthMotion.effects` spring focus-ring color
+ * - Cached RoundedCornerShape + optical nested inner radius (`outer - padding`)
+ * - Constant 3.dp border padding so focus never triggers relayout jitter
  */
 @Composable
 fun Modifier.focusEmphasis(
     focused: Boolean,
-    baseCorner: Dp = 16.dp,
+    baseCorner: Dp = HearthShapes.CornerLarge,
     focusedCorner: Dp = 26.dp,
     scale: Float = 1.05f,
+    ringColor: Color = MaterialTheme.colorScheme.primary,
 ): Modifier {
+    val reduced = LocalReduceMotion.current
     val s by animateFloatAsState(
         targetValue = if (focused) scale else 1f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = HearthMotion.fastSpatial(reduced),
         label = "focusScale",
     )
-    val outerShape = remember(focusedCorner) { RoundedCornerShape(focusedCorner) }
-    val innerShape = remember(focusedCorner) { RoundedCornerShape((focusedCorner - 3.dp).coerceAtLeast(0.dp)) }
-    val outline = if (focused) MaterialTheme.colorScheme.primary else Color.Transparent
+    val outline by animateColorAsState(
+        targetValue = if (focused) ringColor else Color.Transparent,
+        animationSpec = HearthMotion.effects(reduced),
+        label = "focusOutline",
+    )
+    val corner = if (focused) focusedCorner else baseCorner
+    val outerShape = remember(corner) { RoundedCornerShape(corner) }
+    val innerShape = remember(corner) { RoundedCornerShape(HearthShapes.nestedRadius(corner, 3.dp)) }
     return this
         .graphicsLayer {
             scaleX = s
@@ -58,20 +73,52 @@ fun Modifier.focusEmphasis(
 }
 
 /**
- * Quick press squish + crisp release.
+ * Focus emphasis variant that accepts a pre-built [shape] (such as an M3E segmented stack
+ * row or animated connected pill segment) without rebuilding RoundedCornerShape per frame.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun Modifier.focusEmphasisShape(
+    focused: Boolean,
+    shape: Shape,
+    scale: Float = 1.02f,
+    ringColor: Color = MaterialTheme.colorScheme.primary,
+): Modifier {
+    val reduced = LocalReduceMotion.current
+    val s by animateFloatAsState(
+        targetValue = if (focused) scale else 1f,
+        animationSpec = HearthMotion.fastSpatial(reduced),
+        label = "focusShapeScale",
+    )
+    val outline by animateColorAsState(
+        targetValue = if (focused) ringColor else Color.Transparent,
+        animationSpec = HearthMotion.effects(reduced),
+        label = "focusShapeOutline",
+    )
+    return this
+        .graphicsLayer {
+            scaleX = s
+            scaleY = s
+        }
+        .border(2.5.dp, outline, shape)
+        .padding(2.5.dp)
+        .clip(shape)
+}
+
+/**
+ * Quick expressive press squish + spring release.
+ */
 @Composable
 fun Modifier.pressBounce(
     pulse: Int = 0,
     active: Boolean = true,
-    depth: Float = 0.92f,
+    depth: Float = HearthMotion.PressedScale,
 ): Modifier {
+    val reduced = LocalReduceMotion.current
     val scale = remember { Animatable(1f) }
-    val release = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val release = remember(reduced) { HearthMotion.fastSpatial<Float>(reduced) }
     LaunchedEffect(pulse) {
-        if (pulse > 0 && active) {
-            scale.animateTo(depth, tween(55))
+        if (pulse > 0 && active && !reduced) {
+            scale.animateTo(depth, tween(50))
             scale.animateTo(1f, release)
         }
     }
@@ -81,6 +128,8 @@ fun Modifier.pressBounce(
     }
 }
 
+private val agoDateFormat = ThreadLocal.withInitial { SimpleDateFormat("MMM d", Locale.getDefault()) }
+
 fun formatAgo(timestampMs: Long?): String {
     if (timestampMs == null || timestampMs <= 0L) return "Never"
     val diffSec = ((System.currentTimeMillis() - timestampMs) / 1000L).coerceAtLeast(0L)
@@ -89,6 +138,6 @@ fun formatAgo(timestampMs: Long?): String {
         diffSec < 3600L -> "${diffSec / 60L}m ago"
         diffSec < 86_400L -> "${diffSec / 3600L}h ago"
         diffSec < 86_400L * 30L -> "${diffSec / 86_400L}d ago"
-        else -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(timestampMs))
+        else -> agoDateFormat.get()?.format(Date(timestampMs)).orEmpty()
     }
 }

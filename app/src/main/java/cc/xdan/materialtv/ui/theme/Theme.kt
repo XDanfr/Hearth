@@ -1,16 +1,17 @@
 package cc.xdan.materialtv.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import cc.xdan.materialtv.model.LauncherSettings
@@ -43,7 +44,14 @@ fun MaterialTvTheme(
         PalettePreset.FIDELITY -> PaletteStyle.Fidelity
         PalettePreset.MONOCHROME -> PaletteStyle.Monochrome
     }
-    val seed = (if (settings.colorFromFocused) artworkSeed else null) ?: Color(settings.seedColorArgb)
+    val baseSeed = Color(settings.seedColorArgb)
+    val seed = when {
+        settings.colorFromFocused && artworkSeed != null -> artworkSeed
+        settings.ambientFocusGlow && artworkSeed != null ->
+            HearthPalettes.harmonizeSeed(baseSeed, artworkSeed, fraction = 0.14f)
+        else -> baseSeed
+    }
+
     val target = rememberDynamicColorScheme(
         seedColor = seed,
         isDark = dark,
@@ -51,42 +59,91 @@ fun MaterialTvTheme(
         style = style,
     )
 
-    // Aperture-style lightweight transition: animate ONLY the 12 accent roles
-    // while keeping surface/background/outline roles static so TV GPUs stay smooth.
-    val spec = remember { tween<Color>(durationMillis = 220) }
-    val primary by animateColorAsState(target.primary, spec, label = "tPrimary")
-    val onPrimary by animateColorAsState(target.onPrimary, spec, label = "tOnPrimary")
-    val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "tPrimaryContainer")
-    val onPrimaryContainer by animateColorAsState(target.onPrimaryContainer, spec, label = "tOnPrimaryContainer")
-    val secondary by animateColorAsState(target.secondary, spec, label = "tSecondary")
-    val onSecondary by animateColorAsState(target.onSecondary, spec, label = "tOnSecondary")
-    val secondaryContainer by animateColorAsState(target.secondaryContainer, spec, label = "tSecondaryContainer")
-    val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, spec, label = "tOnSecondaryContainer")
-    val tertiary by animateColorAsState(target.tertiary, spec, label = "tTertiary")
-    val onTertiary by animateColorAsState(target.onTertiary, spec, label = "tOnTertiary")
-    val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec, label = "tTertiaryContainer")
-    val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec, label = "tOnTertiaryContainer")
-
-    val scheme = target.copy(
-        primary = primary,
-        onPrimary = onPrimary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary,
-        onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary,
-        onTertiary = onTertiary,
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
+    val animatedScheme = animateHearthColorScheme(
+        target = target,
+        reduced = settings.reduceMotion,
     )
+    val typography = remember { flexTypography() }
+    val shapes = remember(settings.reduceMotion) { HearthShapes.expressiveShapes(calm = settings.reduceMotion) }
 
-    MaterialExpressiveTheme(
-        colorScheme = scheme,
-        motionScheme = if (settings.reduceMotion) MotionScheme.standard() else MotionScheme.expressive(),
-        typography = remember { flexTypography() },
-        content = content,
+    CompositionLocalProvider(
+        LocalReduceMotion provides settings.reduceMotion,
+        LocalIsDarkTheme provides dark,
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = animatedScheme,
+            motionScheme = if (settings.reduceMotion) MotionScheme.standard() else MotionScheme.expressive(),
+            typography = typography,
+            shapes = shapes,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Smooth Tempo-grade spring transition across the full ColorScheme (`effects` spring: damping 1.0,
+ * stiffness 1600) so palette changes, dark/light switches, and ambient focus-tint shifts glide seamlessly.
+ */
+@Composable
+private fun animateHearthColorScheme(
+    target: ColorScheme,
+    reduced: Boolean,
+): ColorScheme {
+    if (reduced) return target
+    val transition = updateTransition(targetState = target, label = "HearthTheme")
+    val spec = remember { HearthMotion.effects<Color>(reduced = false) }
+    @Composable
+    fun c(label: String, selector: @Composable (ColorScheme) -> Color): Color =
+        transition.animateColor(
+            transitionSpec = { spec },
+            label = label,
+            targetValueByState = selector,
+        ).value
+
+    return target.copy(
+        primary = c("primary") { it.primary },
+        onPrimary = c("onPrimary") { it.onPrimary },
+        primaryContainer = c("primaryContainer") { it.primaryContainer },
+        onPrimaryContainer = c("onPrimaryContainer") { it.onPrimaryContainer },
+        inversePrimary = c("inversePrimary") { it.inversePrimary },
+        secondary = c("secondary") { it.secondary },
+        onSecondary = c("onSecondary") { it.onSecondary },
+        secondaryContainer = c("secondaryContainer") { it.secondaryContainer },
+        onSecondaryContainer = c("onSecondaryContainer") { it.onSecondaryContainer },
+        tertiary = c("tertiary") { it.tertiary },
+        onTertiary = c("onTertiary") { it.onTertiary },
+        tertiaryContainer = c("tertiaryContainer") { it.tertiaryContainer },
+        onTertiaryContainer = c("onTertiaryContainer") { it.onTertiaryContainer },
+        background = c("background") { it.background },
+        onBackground = c("onBackground") { it.onBackground },
+        surface = c("surface") { it.surface },
+        onSurface = c("onSurface") { it.onSurface },
+        surfaceVariant = c("surfaceVariant") { it.surfaceVariant },
+        onSurfaceVariant = c("onSurfaceVariant") { it.onSurfaceVariant },
+        surfaceTint = c("surfaceTint") { it.surfaceTint },
+        inverseSurface = c("inverseSurface") { it.inverseSurface },
+        inverseOnSurface = c("inverseOnSurface") { it.inverseOnSurface },
+        outline = c("outline") { it.outline },
+        outlineVariant = c("outlineVariant") { it.outlineVariant },
+        surfaceBright = c("surfaceBright") { it.surfaceBright },
+        surfaceDim = c("surfaceDim") { it.surfaceDim },
+        surfaceContainerLowest = c("surfaceContainerLowest") { it.surfaceContainerLowest },
+        surfaceContainerLow = c("surfaceContainerLow") { it.surfaceContainerLow },
+        surfaceContainer = c("surfaceContainer") { it.surfaceContainer },
+        surfaceContainerHigh = c("surfaceContainerHigh") { it.surfaceContainerHigh },
+        surfaceContainerHighest = c("surfaceContainerHighest") { it.surfaceContainerHighest },
+        primaryFixed = c("primaryFixed") { it.primaryFixed },
+        primaryFixedDim = c("primaryFixedDim") { it.primaryFixedDim },
+        onPrimaryFixed = c("onPrimaryFixed") { it.onPrimaryFixed },
+        onPrimaryFixedVariant = c("onPrimaryFixedVariant") { it.onPrimaryFixedVariant },
+        secondaryFixed = c("secondaryFixed") { it.secondaryFixed },
+        secondaryFixedDim = c("secondaryFixedDim") { it.secondaryFixedDim },
+        onSecondaryFixed = c("onSecondaryFixed") { it.onSecondaryFixed },
+        onSecondaryFixedVariant = c("onSecondaryFixedVariant") { it.onSecondaryFixedVariant },
+        tertiaryFixed = c("tertiaryFixed") { it.tertiaryFixed },
+        tertiaryFixedDim = c("tertiaryFixedDim") { it.tertiaryFixedDim },
+        onTertiaryFixed = c("onTertiaryFixed") { it.onTertiaryFixed },
+        onTertiaryFixedVariant = c("onTertiaryFixedVariant") { it.onTertiaryFixedVariant },
     )
 }
 
@@ -94,7 +151,7 @@ fun MaterialTvTheme(
 fun ArtworkSeedEffect(colorInt: Int?) {
     val seedState = LocalArtworkSeed.current
     LaunchedEffect(colorInt) {
-        delay(180L)
+        delay(160L)
         seedState.value = colorInt?.let { Color(it) }
     }
 }

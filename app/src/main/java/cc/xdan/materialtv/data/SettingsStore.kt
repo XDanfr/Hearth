@@ -8,18 +8,23 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import cc.xdan.materialtv.model.AppSortOrder
 import cc.xdan.materialtv.model.BackdropIntensity
 import cc.xdan.materialtv.model.CardSize
+import cc.xdan.materialtv.model.ClockStyle
 import cc.xdan.materialtv.model.LauncherSettings
 import cc.xdan.materialtv.model.PalettePreset
 import cc.xdan.materialtv.model.PinnedAppWidget
+import cc.xdan.materialtv.model.SeasonalSchedule
 import cc.xdan.materialtv.model.ShelfCardStyle
 import cc.xdan.materialtv.model.ShelfIds
 import cc.xdan.materialtv.model.SpotlightMode
 import cc.xdan.materialtv.model.ThemeMode
 import cc.xdan.materialtv.model.TvPlatform
+import cc.xdan.materialtv.model.WidgetKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "material_tv_prefs")
 
@@ -28,6 +33,7 @@ data class UserAppMeta(
     val spotlightPins: Set<String> = emptySet(),
     val hiddenPackages: Set<String> = emptySet(),
     val customLabels: Map<String, String> = emptyMap(),
+    val customCategories: Map<String, String> = emptyMap(),
     val lastLaunched: Map<String, Long> = emptyMap(),
     val launchCounts: Map<String, Int> = emptyMap(),
     val pinnedWidgets: List<PinnedAppWidget> = emptyList(),
@@ -46,6 +52,7 @@ class SettingsStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PALETTE_PRESET = stringPreferencesKey("palette_preset")
         val COLOR_FROM_FOCUSED = booleanPreferencesKey("color_from_focused")
+        val AMBIENT_FOCUS_GLOW = booleanPreferencesKey("ambient_focus_glow")
         val SEED_COLOR = longPreferencesKey("seed_color")
         val BACKDROP_INTENSITY = stringPreferencesKey("backdrop_intensity")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
@@ -55,7 +62,11 @@ class SettingsStore(private val context: Context) {
         val SHOW_GREETING = booleanPreferencesKey("show_greeting")
         val USER_NAME = stringPreferencesKey("user_name")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val CLOCK_24H = booleanPreferencesKey("clock_24h")
+        val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val APPS_SORT_ORDER = stringPreferencesKey("apps_sort_order")
         val SHOW_HOME_WIDGETS = booleanPreferencesKey("show_home_widgets")
+        val PINNED_HOME_WIDGETS = stringPreferencesKey("pinned_home_widgets")
         val SEPARATE_GAMES = booleanPreferencesKey("separate_games")
         val GROUP_BY_CATEGORY = booleanPreferencesKey("group_by_category")
         val SHELF_ORDER = stringPreferencesKey("shelf_order")
@@ -67,11 +78,13 @@ class SettingsStore(private val context: Context) {
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val TV_PLATFORM = stringPreferencesKey("tv_platform")
         val SEASONAL_TOUCHES = booleanPreferencesKey("seasonal_touches")
+        val SEASONAL_TOUCHES_PERIOD = stringPreferencesKey("seasonal_touches_period")
 
         val FAVOURITES = stringPreferencesKey("favourites_order")
         val SPOTLIGHT_PINS = stringPreferencesKey("spotlight_pins")
         val HIDDEN_PKGS = stringPreferencesKey("hidden_pkgs")
         val CUSTOM_LABELS = stringPreferencesKey("custom_labels")
+        val CUSTOM_CATEGORIES = stringPreferencesKey("custom_categories")
         val LAST_LAUNCHED = stringPreferencesKey("last_launched")
         val LAUNCH_COUNTS = stringPreferencesKey("launch_counts")
         val PINNED_WIDGETS = stringPreferencesKey("pinned_widgets")
@@ -85,6 +98,7 @@ class SettingsStore(private val context: Context) {
             spotlightPins = decodeList(p[Keys.SPOTLIGHT_PINS]).toSet(),
             hiddenPackages = decodeList(p[Keys.HIDDEN_PKGS]).toSet(),
             customLabels = decodeMap(p[Keys.CUSTOM_LABELS]),
+            customCategories = decodeMap(p[Keys.CUSTOM_CATEGORIES]),
             lastLaunched = decodeMap(p[Keys.LAST_LAUNCHED]).mapNotNull { (k, v) -> v.toLongOrNull()?.let { k to it } }.toMap(),
             launchCounts = decodeMap(p[Keys.LAUNCH_COUNTS]).mapNotNull { (k, v) -> v.toIntOrNull()?.let { k to it } }.toMap(),
             pinnedWidgets = decodeMap(p[Keys.PINNED_WIDGETS]).mapNotNull { (k, v) -> k.toIntOrNull()?.let { PinnedAppWidget(it, v) } },
@@ -92,16 +106,17 @@ class SettingsStore(private val context: Context) {
         PersistedState(loaded = true, settings = settings, appMeta = appMeta)
     }
 
-    private fun readSettings(p: Preferences): LauncherSettings {
+    private fun readSettings(p: Preferences, today: LocalDate = LocalDate.now()): LauncherSettings {
         val rawOrder = decodeList(p[Keys.SHELF_ORDER])
         val order = if (rawOrder.isEmpty()) ShelfIds.defaultOrder else {
             (rawOrder + ShelfIds.defaultOrder.filter { it !in rawOrder }).distinct()
         }
         return LauncherSettings(
             themeMode = p[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
-            palettePreset = p[Keys.PALETTE_PRESET]?.let { runCatching { PalettePreset.valueOf(it) }.getOrNull() } ?: PalettePreset.TONAL_SPOT,
+            palettePreset = p[Keys.PALETTE_PRESET]?.let { runCatching { PalettePreset.valueOf(it) }.getOrNull() } ?: PalettePreset.EXPRESSIVE,
             colorFromFocused = p[Keys.COLOR_FROM_FOCUSED] ?: false,
-            seedColorArgb = p[Keys.SEED_COLOR] ?: 0xFF7BD88FL,
+            ambientFocusGlow = p[Keys.AMBIENT_FOCUS_GLOW] ?: true,
+            seedColorArgb = p[Keys.SEED_COLOR] ?: 0xFFFF7854L,
             backdropIntensity = p[Keys.BACKDROP_INTENSITY]?.let { runCatching { BackdropIntensity.valueOf(it) }.getOrNull() } ?: BackdropIntensity.SUBTLE,
             reduceMotion = p[Keys.REDUCE_MOTION] ?: false,
             spotlightMode = p[Keys.SPOTLIGHT_MODE]?.let { runCatching { SpotlightMode.valueOf(it) }.getOrNull() } ?: SpotlightMode.CONTINUE_WATCHING,
@@ -110,7 +125,17 @@ class SettingsStore(private val context: Context) {
             showGreeting = p[Keys.SHOW_GREETING] ?: true,
             userName = p[Keys.USER_NAME] ?: "",
             showClock = p[Keys.SHOW_CLOCK] ?: true,
+            clock24Hour = p[Keys.CLOCK_24H] ?: true,
+            clockStyle = p[Keys.CLOCK_STYLE]?.let { runCatching { ClockStyle.valueOf(it) }.getOrNull() } ?: ClockStyle.EXPRESSIVE,
+            appsSortOrder = p[Keys.APPS_SORT_ORDER]?.let { runCatching { AppSortOrder.valueOf(it) }.getOrNull() } ?: AppSortOrder.ALPHA,
             showHomeWidgets = p[Keys.SHOW_HOME_WIDGETS] ?: true,
+            pinnedHomeWidgets = p[Keys.PINNED_HOME_WIDGETS]?.let { raw ->
+                if (raw == EMPTY_SENTINEL) {
+                    emptySet()
+                } else {
+                    decodeList(raw).mapNotNull { runCatching { WidgetKind.valueOf(it) }.getOrNull() }.toSet()
+                }
+            } ?: WidgetKind.entries.toSet(),
             separateGames = p[Keys.SEPARATE_GAMES] ?: true,
             groupByCategory = p[Keys.GROUP_BY_CATEGORY] ?: false,
             shelfOrder = order,
@@ -121,16 +146,23 @@ class SettingsStore(private val context: Context) {
             overrideHomeEnabled = p[Keys.OVERRIDE_HOME] ?: false,
             onboardingCompleted = p[Keys.ONBOARDING_DONE] ?: false,
             tvPlatform = p[Keys.TV_PLATFORM]?.let { runCatching { TvPlatform.valueOf(it) }.getOrNull() },
-            seasonalTouches = p[Keys.SEASONAL_TOUCHES] ?: true,
+            seasonalTouches = SeasonalSchedule.resolveSeasonalTouches(
+                storedEnabled = p[Keys.SEASONAL_TOUCHES],
+                storedPeriod = p[Keys.SEASONAL_TOUCHES_PERIOD],
+                today = today,
+            ),
         )
     }
 
     suspend fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         context.dataStore.edit { p ->
-            val next = transform(readSettings(p))
+            val today = LocalDate.now()
+            val prev = readSettings(p, today)
+            val next = transform(prev)
             p[Keys.THEME_MODE] = next.themeMode.name
             p[Keys.PALETTE_PRESET] = next.palettePreset.name
             p[Keys.COLOR_FROM_FOCUSED] = next.colorFromFocused
+            p[Keys.AMBIENT_FOCUS_GLOW] = next.ambientFocusGlow
             p[Keys.SEED_COLOR] = next.seedColorArgb
             p[Keys.BACKDROP_INTENSITY] = next.backdropIntensity.name
             p[Keys.REDUCE_MOTION] = next.reduceMotion
@@ -140,7 +172,15 @@ class SettingsStore(private val context: Context) {
             p[Keys.SHOW_GREETING] = next.showGreeting
             p[Keys.USER_NAME] = next.userName
             p[Keys.SHOW_CLOCK] = next.showClock
+            p[Keys.CLOCK_24H] = next.clock24Hour
+            p[Keys.CLOCK_STYLE] = next.clockStyle.name
+            p[Keys.APPS_SORT_ORDER] = next.appsSortOrder.name
             p[Keys.SHOW_HOME_WIDGETS] = next.showHomeWidgets
+            p[Keys.PINNED_HOME_WIDGETS] = if (next.pinnedHomeWidgets.isEmpty()) {
+                EMPTY_SENTINEL
+            } else {
+                encodeList(next.pinnedHomeWidgets.map { it.name })
+            }
             p[Keys.SEPARATE_GAMES] = next.separateGames
             p[Keys.GROUP_BY_CATEGORY] = next.groupByCategory
             p[Keys.SHELF_ORDER] = encodeList(next.shelfOrder)
@@ -151,7 +191,10 @@ class SettingsStore(private val context: Context) {
             p[Keys.OVERRIDE_HOME] = next.overrideHomeEnabled
             p[Keys.ONBOARDING_DONE] = next.onboardingCompleted
             if (next.tvPlatform != null) p[Keys.TV_PLATFORM] = next.tvPlatform.name else p.remove(Keys.TV_PLATFORM)
-            p[Keys.SEASONAL_TOUCHES] = next.seasonalTouches
+            if (next.seasonalTouches != prev.seasonalTouches) {
+                p[Keys.SEASONAL_TOUCHES] = next.seasonalTouches
+                p[Keys.SEASONAL_TOUCHES_PERIOD] = SeasonalSchedule.seasonPeriod(today)
+            }
             syncPrefs.edit().putBoolean(KEY_OVERRIDE_ENABLED, next.overrideHomeEnabled).apply()
         }
     }
@@ -173,6 +216,13 @@ class SettingsStore(private val context: Context) {
         updateSettings { s ->
             val next = if (shelfId in s.hiddenShelves) s.hiddenShelves - shelfId else s.hiddenShelves + shelfId
             s.copy(hiddenShelves = next)
+        }
+    }
+
+    suspend fun togglePinnedHomeWidget(kind: WidgetKind) {
+        updateSettings { s ->
+            val next = if (kind in s.pinnedHomeWidgets) s.pinnedHomeWidgets - kind else s.pinnedHomeWidgets + kind
+            s.copy(pinnedHomeWidgets = next)
         }
     }
 
@@ -218,6 +268,18 @@ class SettingsStore(private val context: Context) {
             val map = decodeMap(p[Keys.CUSTOM_LABELS]).toMutableMap()
             if (label.isNullOrBlank()) map.remove(pkg) else map[pkg] = label.trim()
             p[Keys.CUSTOM_LABELS] = encodeMap(map)
+        }
+    }
+
+    suspend fun setCustomCategory(pkg: String, category: String?) {
+        context.dataStore.edit { p ->
+            val map = decodeMap(p[Keys.CUSTOM_CATEGORIES]).toMutableMap()
+            if (category.isNullOrBlank() || category == cc.xdan.materialtv.model.AppCategoryOptions.AUTO) {
+                map.remove(pkg)
+            } else {
+                map[pkg] = category
+            }
+            p[Keys.CUSTOM_CATEGORIES] = encodeMap(map)
         }
     }
 
@@ -275,5 +337,6 @@ class SettingsStore(private val context: Context) {
         const val KEY_OVERRIDE_ENABLED = "override_home_enabled"
         private const val SEP_ITEM = "\u001E"
         private const val SEP_KV = "\u001F"
+        private const val EMPTY_SENTINEL = "__EMPTY__"
     }
 }

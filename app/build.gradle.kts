@@ -15,8 +15,8 @@ android {
         applicationId = "cc.xdan.materialtv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.1.5"
+        versionCode = 11
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -36,6 +36,12 @@ android {
     }
 
     buildTypes {
+        create("qa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null) {
