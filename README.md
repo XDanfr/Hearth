@@ -64,7 +64,7 @@
 
 <img src="docs/readme/icons/b-companion.svg" width="24" height="24" align="absmiddle" alt="" /> **Google TV profile switching**: quick Profile button in the top bar, Widgets tab, and System menu
 
-<img src="docs/readme/icons/b-onboard.svg" width="24" height="24" align="absmiddle" alt="" /> **TV Setup & Home override**: auto-detects Google TV, Android TV / Shield, Fire TV, and Android version, with an optional Accessibility Home override allowlist that preserves Gemini, voice search, profile picker, and the Home-hold quick settings panel
+<img src="docs/readme/icons/b-onboard.svg" width="24" height="24" align="absmiddle" alt="" /> **TV Setup & Home override**: auto-detects Google TV, Android TV / Shield, Fire TV, and Android version, guides Fire TV users to [**Home on Fire**](https://github.com/toolicious/home-on-fire), and includes an optional Accessibility Home override allowlist that preserves Gemini, voice search, profile picker, and the Home-hold quick settings panel
 
 <img src="docs/readme/icons/b-privacy.svg" width="24" height="24" align="absmiddle" alt="" /> **Private and lightweight**: 3.3 MB R8-shrunk APK with zero ads, zero telemetry, and GPU-friendly rendering
 
@@ -82,7 +82,15 @@
 
 1. Download the latest `.apk` from [**Releases**](https://github.com/XDanfr/Hearth/releases/latest) (or sideload via ADB / Downloader).
 2. Open **Hearth** and walk through **TV Setup** to pick your device type and theme (including **Dynamic** colour as an option).
-3. To keep **Gemini** and the **Home-hold quick settings panel** on Google TV or Fire TV, enable the **Accessibility Override** option (on Android 13+, allow **restricted settings** *first*).
+3. To keep **Gemini** and the **Home-hold quick settings panel** on Google TV, enable the **Accessibility Override** option (on Android 13+, allow **restricted settings** *first*). On **Amazon Fire TV**, install [**Home on Fire**](https://github.com/toolicious/home-on-fire) (see below).
+
+> [!TIP]
+> **Amazon Fire TV (Fire OS 7 & 8) — Recommended: Home on Fire**
+>
+> - Fire OS blocks changing the default Home app. Use [**Home on Fire**](https://github.com/toolicious/home-on-fire) — a free, open-source utility built specifically for Fire TV (**no root required**).
+> - Uses **Home button redirection** (via Android Accessibility Service) and optional **launch on boot** to open **Hearth** instead of Amazon's stock home screen.
+> - On **Fire OS 7**, it handles the system-enforced switch delay; on **Fire OS 8**, transitions are near-instant.
+> - Sideload Home on Fire via **Downloader** or **ADB** from `https://github.com/toolicious/home-on-fire`.
 
 > [!IMPORTANT]
 > **Android 13+ & Google TV 14 (Restricted Settings)**

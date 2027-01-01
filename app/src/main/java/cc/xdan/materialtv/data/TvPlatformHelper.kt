@@ -75,8 +75,8 @@ object TvPlatformHelper {
             )
             TvPlatform.FIRE_TV -> PlatformGuidance(
                 title = "Amazon Fire TV",
-                recommendation = "Use Home Override (Accessibility)",
-                notes = "Fire OS blocks default Home changes. Leave Amazon's launcher enabled and redirect Home presses via Accessibility.",
+                recommendation = "Use Home on Fire (recommended)",
+                notes = "Install Home on Fire (github.com/toolicious/home-on-fire) — free, open-source, no root required for Fire OS 7 & 8. It redirects the Home button via Accessibility and supports optional launch on boot (handles Fire OS 7's system switch delay; near-instant on Fire OS 8). Alternatively, enable Hearth's built-in Accessibility override below.",
                 prefersAccessibility = true,
             )
             TvPlatform.OTHER -> PlatformGuidance(
