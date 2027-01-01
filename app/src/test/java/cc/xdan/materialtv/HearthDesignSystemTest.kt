@@ -52,6 +52,21 @@ class HearthDesignSystemTest {
         assertEquals("Forest", accentNameFor(0xFF5CD67AL))
         assertEquals("Midnight Indigo", accentNameFor(0xFF7B8EFFL))
         assertTrue(AccentPresets.size >= 10)
+        assertTrue(HearthPalettes.meetsContrast(Color.White, Color.Black))
+        assertFalse(HearthPalettes.meetsContrast(Color(0xFF777777), Color(0xFF888888)))
+    }
+
+    @Test
+    fun enlivenArtworkSeedBoostsGreyscaleAndPreservesVividColors() {
+        val vivid = Color(0xFFE53935)
+        assertEquals(vivid, HearthPalettes.enlivenArtworkSeed(vivid))
+
+        val grey = Color(0xFF444444)
+        val enlivened = HearthPalettes.enlivenArtworkSeed(grey)
+        val max = maxOf(enlivened.red, enlivened.green, enlivened.blue)
+        val min = minOf(enlivened.red, enlivened.green, enlivened.blue)
+        assertTrue("Expected enlivened greyscale color to have chroma", (max - min) >= 0.22f)
+        assertTrue("Expected enlivened greyscale color to be lifted from muddy dark", max >= 0.50f)
     }
 
     @Test

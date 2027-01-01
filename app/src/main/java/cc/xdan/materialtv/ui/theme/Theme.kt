@@ -49,7 +49,7 @@ fun MaterialTvTheme(
     // never trigger a 44-role ColorScheme transition & full-tree recomposition.
     // The ambient dual-bloom glow in LauncherBackdrop renders focus colour in the draw phase at 60 FPS.
     val seed = if (settings.colorFromFocused && artworkSeed != null) {
-        artworkSeed
+        remember(artworkSeed) { HearthPalettes.enlivenArtworkSeed(artworkSeed) }
     } else {
         baseSeed
     }

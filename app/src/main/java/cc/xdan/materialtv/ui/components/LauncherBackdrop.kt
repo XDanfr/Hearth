@@ -19,6 +19,7 @@ import cc.xdan.materialtv.model.AppItem
 import cc.xdan.materialtv.model.BackdropIntensity
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.ui.theme.HearthMotion
+import cc.xdan.materialtv.ui.theme.HearthPalettes
 import cc.xdan.materialtv.ui.theme.LocalReduceMotion
 
 private class BackdropBrushCache {
@@ -53,7 +54,9 @@ fun LauncherBackdrop(
     val surface = cs.surface
 
     val focusedSeedInt = watch?.dominantColor ?: app?.dominantColor
-    val focusedSeed = remember(focusedSeedInt) { focusedSeedInt?.let { Color(it) } }
+    val focusedSeed = remember(focusedSeedInt) {
+        focusedSeedInt?.let { HearthPalettes.enlivenArtworkSeed(Color(it)) }
+    }
     val primaryTarget = if (ambientFocusGlow && focusedSeed != null) focusedSeed else cs.primary
     val secondaryTarget = if (ambientFocusGlow && focusedSeed != null) cs.tertiary else cs.secondary
 

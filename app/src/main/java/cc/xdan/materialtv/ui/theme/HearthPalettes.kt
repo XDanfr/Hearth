@@ -36,6 +36,34 @@ object HearthPalettes {
         return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
     }
 
+    /** True when [foreground] and [background] satisfy the minimum WCAG 2.1 contrast ratio. */
+    fun meetsContrast(foreground: Color, background: Color, minRatio: Float = 4.5f): Boolean =
+        colourContrast(foreground, background) >= minRatio
+
+    /**
+     * Ensures an extracted artwork accent has enough saturation/chroma to look lively rather than
+     * muddy grey; if the colour is nearly achromatic, nudges saturation gently while preserving hue.
+     * Unified with Material-Frontend's Palette.kt helper.
+     */
+    fun enlivenArtworkSeed(color: Color, fallbackHue: Float = 16f): Color {
+        val r = color.red
+        val g = color.green
+        val b = color.blue
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val delta = max - min
+        if (delta >= 0.22f && max in 0.25f..0.92f) return color
+        val h = when {
+            delta < 1e-4f -> fallbackHue // fallback to warm Hearth Ember hue if completely greyscale
+            max == r -> 60f * (((g - b) / delta) % 6f)
+            max == g -> 60f * (((b - r) / delta) + 2f)
+            else -> 60f * (((r - g) / delta) + 4f)
+        }.let { if (it < 0f) it + 360f else it }
+        val s = (if (max == 0f) 0f else delta / max).coerceIn(0.45f, 0.78f)
+        val v = max.coerceIn(0.55f, 0.86f)
+        return Color.hsv(h, s, v)
+    }
+
     /**
      * Builds a deep, velvety M3E tonal scheme from a curated palette descriptor.
      * Guarantees stepped surface containers and >= 4.5:1 foreground contrast across every role.
