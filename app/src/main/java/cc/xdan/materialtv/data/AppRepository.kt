@@ -158,7 +158,7 @@ class AppRepository(private val context: Context) {
         val drawable = runCatching {
             pm.getActivityBanner(cn) ?: pm.getApplicationBanner(app.packageName)
         }.getOrNull() ?: return@withContext null
-        val bmp = drawableToBitmap(drawable, BACKDROP_MAX_W, BACKDROP_MAX_H)
+        val bmp = drawableToBitmap(drawable, BACKDROP_MAX_W, BACKDROP_MAX_H, Bitmap.Config.RGB_565)
         bmp.asImageBitmap().also { backdropCache.put(app.packageName, it) }
     }
 
@@ -235,20 +235,28 @@ class AppRepository(private val context: Context) {
         }
     }
 
-    private fun drawableToBitmap(drawable: Drawable, maxW: Int, maxH: Int): Bitmap {
+    private fun drawableToBitmap(
+        drawable: Drawable,
+        maxW: Int,
+        maxH: Int,
+        config: Bitmap.Config = Bitmap.Config.ARGB_8888,
+    ): Bitmap {
         if (drawable is BitmapDrawable) {
             val src = drawable.bitmap
             if (src != null && !src.isRecycled) {
                 val (tw, th) = calculateDownsampledSize(src.width, src.height, maxW, maxH)
-                return if (tw == src.width && th == src.height) {
+                return if (tw == src.width && th == src.height && src.config == config) {
                     src
                 } else {
-                    Bitmap.createScaledBitmap(src, tw, th, true)
+                    val scaled = if (tw == src.width && th == src.height) src else Bitmap.createScaledBitmap(src, tw, th, true)
+                    if (config == Bitmap.Config.RGB_565 && scaled.config != Bitmap.Config.RGB_565) {
+                        scaled.copy(Bitmap.Config.RGB_565, false) ?: scaled
+                    } else scaled
                 }
             }
         }
         val (w, h) = calculateDownsampledSize(drawable.intrinsicWidth, drawable.intrinsicHeight, maxW, maxH)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(w, h, config)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
         drawable.draw(canvas)

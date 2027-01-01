@@ -1,5 +1,6 @@
 package cc.xdan.materialtv.data
 
+import androidx.compose.runtime.Immutable
 import cc.xdan.materialtv.model.AppCategoryOptions
 import cc.xdan.materialtv.model.AppItem
 import cc.xdan.materialtv.model.AppSortOrder
@@ -9,16 +10,19 @@ import cc.xdan.materialtv.model.SpotlightMode
 import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.model.WidgetKind
 
+@Immutable
 sealed interface HomeShelf {
     val id: String
     val title: String
 
+    @Immutable
     data class ContinueWatching(
         override val id: String = ShelfIds.CONTINUE_WATCHING,
         override val title: String = "Continue watching",
         val items: List<WatchNextItem>,
     ) : HomeShelf
 
+    @Immutable
     data class Apps(
         override val id: String,
         override val title: String,
@@ -26,6 +30,7 @@ sealed interface HomeShelf {
         val isFavourites: Boolean = false,
     ) : HomeShelf
 
+    @Immutable
     data class Widgets(
         override val id: String = ShelfIds.WIDGETS,
         override val title: String = "Widgets",
@@ -33,15 +38,18 @@ sealed interface HomeShelf {
     ) : HomeShelf
 }
 
+@Immutable
 sealed interface SpotlightEntry {
     val key: String
     val dominantColor: Int?
 
+    @Immutable
     data class Watch(val item: WatchNextItem) : SpotlightEntry {
         override val key: String = "cw:${item.id}"
         override val dominantColor: Int? = item.dominantColor
     }
 
+    @Immutable
     data class App(val item: AppItem) : SpotlightEntry {
         override val key: String = "app:${item.packageName}"
         override val dominantColor: Int? = item.dominantColor

@@ -44,12 +44,14 @@ fun MaterialTvTheme(
         PalettePreset.FIDELITY -> PaletteStyle.Fidelity
         PalettePreset.MONOCHROME -> PaletteStyle.Monochrome
     }
-    val baseSeed = Color(settings.seedColorArgb)
-    val seed = when {
-        settings.colorFromFocused && artworkSeed != null -> artworkSeed
-        settings.ambientFocusGlow && artworkSeed != null ->
-            HearthPalettes.harmonizeSeed(baseSeed, artworkSeed, fraction = 0.14f)
-        else -> baseSeed
+    val baseSeed = remember(settings.seedColorArgb) { Color(settings.seedColorArgb) }
+    // When colorFromFocused is off, keep the global ColorScheme seed fixed so D-pad moves
+    // never trigger a 44-role ColorScheme transition & full-tree recomposition.
+    // The ambient dual-bloom glow in LauncherBackdrop renders focus colour in the draw phase at 60 FPS.
+    val seed = if (settings.colorFromFocused && artworkSeed != null) {
+        artworkSeed
+    } else {
+        baseSeed
     }
 
     val target = rememberDynamicColorScheme(
@@ -59,10 +61,14 @@ fun MaterialTvTheme(
         style = style,
     )
 
-    val animatedScheme = animateHearthColorScheme(
-        target = target,
-        reduced = settings.reduceMotion,
-    )
+    val animatedScheme = if (settings.reduceMotion) {
+        target
+    } else {
+        animateHearthColorScheme(
+            target = target,
+            reduced = false,
+        )
+    }
     val typography = remember { flexTypography() }
     val shapes = remember(settings.reduceMotion) { HearthShapes.expressiveShapes(calm = settings.reduceMotion) }
 

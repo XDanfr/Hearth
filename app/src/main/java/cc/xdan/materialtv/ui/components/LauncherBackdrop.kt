@@ -5,10 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -20,11 +21,24 @@ import cc.xdan.materialtv.model.WatchNextItem
 import cc.xdan.materialtv.ui.theme.HearthMotion
 import cc.xdan.materialtv.ui.theme.LocalReduceMotion
 
+private class BackdropBrushCache {
+    var lastSize: Size = Size.Unspecified
+    var lastSurface: Color = Color.Unspecified
+    var bottomBrush: Brush? = null
+
+    var lastPrimaryColor: Color = Color.Unspecified
+    var lastPrimaryAlpha: Float = -1f
+    var primaryBrush: Brush? = null
+
+    var lastSecondaryColor: Color = Color.Unspecified
+    var lastSecondaryAlpha: Float = -1f
+    var secondaryBrush: Brush? = null
+}
+
 /**
  * Multi-layer tonal Ambient Focus Colour Glow & Hero Backdrop.
- * Harmonizes the top hero area with the focused app/show's extracted dominant palette colour
- * using critically-damped `HearthMotion.effects` springs in a single GPU-friendly `drawBehind` pass
- * (zero offscreen saveLayer FBOs on Android TV / Fire TV SoCs).
+ * Reads animated colour States inside `drawBehind` so D-pad focus shifts run purely in the
+ * draw phase (zero recompositions, zero offscreen saveLayer FBOs, cached gradient Brushes).
  */
 @Composable
 fun LauncherBackdrop(
@@ -38,22 +52,18 @@ fun LauncherBackdrop(
     val reduced = LocalReduceMotion.current
     val surface = cs.surface
 
-    val focusedSeed = (watch?.dominantColor ?: app?.dominantColor)?.let { Color(it) }
-    val primaryTarget = when {
-        ambientFocusGlow && focusedSeed != null -> focusedSeed
-        else -> cs.primary
-    }
-    val secondaryTarget = when {
-        ambientFocusGlow && focusedSeed != null -> cs.tertiary
-        else -> cs.secondary
-    }
+    val focusedSeedInt = watch?.dominantColor ?: app?.dominantColor
+    val focusedSeed = remember(focusedSeedInt) { focusedSeedInt?.let { Color(it) } }
+    val primaryTarget = if (ambientFocusGlow && focusedSeed != null) focusedSeed else cs.primary
+    val secondaryTarget = if (ambientFocusGlow && focusedSeed != null) cs.tertiary else cs.secondary
 
-    val primaryGlow by animateColorAsState(
+    // Keep as State<Color> and read .value strictly inside drawBehind to avoid per-frame recomposition.
+    val primaryGlowState = animateColorAsState(
         targetValue = primaryTarget,
         animationSpec = HearthMotion.effects(reduced),
         label = "ambientPrimaryGlow",
     )
-    val secondaryGlow by animateColorAsState(
+    val secondaryGlowState = animateColorAsState(
         targetValue = secondaryTarget,
         animationSpec = HearthMotion.effects(reduced),
         label = "ambientSecondaryGlow",
@@ -77,6 +87,8 @@ fun LauncherBackdrop(
         else -> 0.08f
     }
 
+    val cache = remember { BackdropBrushCache() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -90,38 +102,76 @@ fun LauncherBackdrop(
                         filterQuality = FilterQuality.Low,
                     )
                 }
-                if (primaryAlpha > 0f) {
-                    // Primary ambient focus bloom over the hero/top region
-                    drawRect(
-                        brush = Brush.radialGradient(
+                val sizeChanged = size != cache.lastSize
+                if (sizeChanged) {
+                    cache.lastSize = size
+                    cache.primaryBrush = null
+                    cache.secondaryBrush = null
+                    cache.bottomBrush = null
+                }
+
+                if (primaryAlpha > 0.001f) {
+                    val primaryGlow = primaryGlowState.value
+                    val pBrush = if (
+                        cache.primaryBrush != null &&
+                        cache.lastPrimaryColor == primaryGlow &&
+                        cache.lastPrimaryAlpha == primaryAlpha
+                    ) {
+                        cache.primaryBrush!!
+                    } else {
+                        Brush.radialGradient(
                             0f to primaryGlow.copy(alpha = primaryAlpha),
                             0.55f to primaryGlow.copy(alpha = primaryAlpha * 0.38f),
                             1f to Color.Transparent,
                             center = Offset(size.width * 0.26f, size.height * 0.14f),
                             radius = size.maxDimension * 0.72f,
-                        ),
-                    )
+                        ).also {
+                            cache.primaryBrush = it
+                            cache.lastPrimaryColor = primaryGlow
+                            cache.lastPrimaryAlpha = primaryAlpha
+                        }
+                    }
+                    drawRect(brush = pBrush)
                 }
-                if (secondaryAlpha > 0f) {
-                    // Complementary warm/cool secondary bloom toward the top-right status area
-                    drawRect(
-                        brush = Brush.radialGradient(
+
+                if (secondaryAlpha > 0.001f) {
+                    val secondaryGlow = secondaryGlowState.value
+                    val sBrush = if (
+                        cache.secondaryBrush != null &&
+                        cache.lastSecondaryColor == secondaryGlow &&
+                        cache.lastSecondaryAlpha == secondaryAlpha
+                    ) {
+                        cache.secondaryBrush!!
+                    } else {
+                        Brush.radialGradient(
                             0f to secondaryGlow.copy(alpha = secondaryAlpha),
                             0.65f to secondaryGlow.copy(alpha = secondaryAlpha * 0.25f),
                             1f to Color.Transparent,
                             center = Offset(size.width * 0.84f, size.height * 0.12f),
                             radius = size.maxDimension * 0.56f,
-                        ),
-                    )
+                        ).also {
+                            cache.secondaryBrush = it
+                            cache.lastSecondaryColor = secondaryGlow
+                            cache.lastSecondaryAlpha = secondaryAlpha
+                        }
+                    }
+                    drawRect(brush = sBrush)
                 }
+
                 // Subtle bottom readability gradient so lower shelves stay razor sharp
-                drawRect(
-                    brush = Brush.verticalGradient(
+                val bottomBrush = if (cache.bottomBrush != null && cache.lastSurface == surface) {
+                    cache.bottomBrush!!
+                } else {
+                    Brush.verticalGradient(
                         0f to Color.Transparent,
                         0.68f to Color.Transparent,
                         1f to surface.copy(alpha = 0.65f),
-                    ),
-                )
+                    ).also {
+                        cache.bottomBrush = it
+                        cache.lastSurface = surface
+                    }
+                }
+                drawRect(brush = bottomBrush)
             },
     )
 }

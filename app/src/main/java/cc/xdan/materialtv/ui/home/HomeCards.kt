@@ -72,7 +72,9 @@ import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.seasonalSnowCap
 import cc.xdan.materialtv.ui.theme.tabular
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
@@ -255,9 +257,18 @@ internal fun WatchNextCard(
         var useFallback by remember(item.id, item.posterUri) { mutableStateOf(false) }
         val activeArt = if (useFallback) item.fallbackPosterUri else item.posterUri
         if (!activeArt.isNullOrBlank()) {
+            val context = LocalContext.current
+            val imageRequest = remember(context, activeArt) {
+                ImageRequest.Builder(context)
+                    .data(activeArt)
+                    .size(480, 270)
+                    .crossfade(false)
+                    .allowHardware(true)
+                    .build()
+            }
             WatchNextArtworkPlaceholder(item, Modifier.padding(bottom = if (item.progressFraction > 0f) 6.dp else 0.dp))
             AsyncImage(
-                model = activeArt,
+                model = imageRequest,
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -271,10 +282,13 @@ internal fun WatchNextCard(
                     }
                 },
             )
+            val scrimBrush = remember {
+                Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))
+            }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
+                    .background(scrimBrush),
             )
             Column(
                 modifier = Modifier
@@ -318,6 +332,25 @@ internal fun WatchNextCard(
     }
 }
 
+@Composable
+private fun WidgetClockValueText(clock24Hour: Boolean, color: Color) {
+    val time by produceState(LocalTime.now()) {
+        while (true) {
+            val nowMs = System.currentTimeMillis()
+            val delayMs = (60_000L - (nowMs % 60_000L) + 120L).coerceIn(1_000L, 60_500L)
+            delay(delayMs)
+            value = LocalTime.now()
+        }
+    }
+    Text(
+        text = time.format(if (clock24Hour) widgetTime24Fmt else widgetTime12Fmt),
+        style = MaterialTheme.typography.headlineMedium.flex(Axes(wght = 740f, wdth = 96f, rond = 90f)).tabular(),
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /**
  * Colourful M3 Expressive Home widget cards with harmonized container tones,
  * cached organic polygon icon medallions, and tabular-numeral (`tnum`) metrics.
@@ -332,15 +365,9 @@ internal fun HomeWidgetCard(
     userName: String,
     onClick: () -> Unit,
 ) {
-    val time by produceState(LocalTime.now()) {
-        while (true) {
-            value = LocalTime.now()
-            delay(15_000L)
-        }
-    }
     val cs = MaterialTheme.colorScheme
     val reduced = LocalReduceMotion.current
-    val tone = HearthPalettes.widgetTone(kind, cs)
+    val tone = remember(kind, cs) { HearthPalettes.widgetTone(kind, cs) }
 
     val icon = when (kind) {
         WidgetKind.CLOCK -> Icons.Rounded.Schedule
@@ -371,7 +398,7 @@ internal fun HomeWidgetCard(
         WidgetKind.PROFILE -> "Profile"
     }
     val value = when (kind) {
-        WidgetKind.CLOCK -> time.format(if (clock24Hour) widgetTime24Fmt else widgetTime12Fmt)
+        WidgetKind.CLOCK -> ""
         WidgetKind.WEATHER -> weather.temperatureC?.let { "$it°" } ?: "--°"
         WidgetKind.NETWORK -> systemSnapshot.networkLabel
         WidgetKind.STORAGE -> "${(systemSnapshot.storageFraction * 100).toInt()}%"
@@ -438,13 +465,17 @@ internal fun HomeWidgetCard(
             }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.headlineMedium.flex(Axes(wght = 740f, wdth = 96f, rond = 90f)).tabular(),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (kind == WidgetKind.CLOCK) {
+                        WidgetClockValueText(clock24Hour = clock24Hour, color = cs.onSurface)
+                    } else {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.headlineMedium.flex(Axes(wght = 740f, wdth = 96f, rond = 90f)).tabular(),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (progress == null && sub != null) {
                         Text(
                             text = sub,

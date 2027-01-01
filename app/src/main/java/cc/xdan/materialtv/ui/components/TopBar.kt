@@ -138,6 +138,24 @@ fun TopBar(
     }
 }
 
+/** Leaf composable isolating clock ticks so TopBar & status badges never recompose each minute. */
+@Composable
+private fun ClockText(clock24Hour: Boolean) {
+    val time by produceState(LocalTime.now()) {
+        while (true) {
+            val nowMs = System.currentTimeMillis()
+            val delayMs = (60_000L - (nowMs % 60_000L) + 120L).coerceIn(1_000L, 60_500L)
+            delay(delayMs)
+            value = LocalTime.now()
+        }
+    }
+    Text(
+        text = time.format(if (clock24Hour) clockFmt24 else clockFmt12),
+        style = HearthEmphasizedType.clockPill,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
 /**
  * Unified tonal status & clock pill featuring live network state, Bluetooth audio indicator,
  * live weather chip, and tabular-numeral (`tnum`) expressive clock with an organic polygon badge.
@@ -151,13 +169,6 @@ private fun ExpressiveStatusClockPill(
     weather: WeatherState,
 ) {
     val cs = MaterialTheme.colorScheme
-    val time by produceState(LocalTime.now()) {
-        while (true) {
-            value = LocalTime.now()
-            delay(15_000L)
-        }
-    }
-    val clockText = time.format(if (clock24Hour) clockFmt24 else clockFmt12)
 
     val netIcon = when {
         systemSnapshot.isEthernet -> Icons.Rounded.SettingsEthernet
@@ -177,11 +188,7 @@ private fun ExpressiveStatusClockPill(
                 Icon(Icons.Rounded.BluetoothAudio, "Bluetooth audio", tint = cs.tertiary, modifier = Modifier.size(19.dp))
             }
             if (showClock) {
-                Text(
-                    text = clockText,
-                    style = HearthEmphasizedType.clockPill,
-                    color = cs.onSurface,
-                )
+                ClockText(clock24Hour = clock24Hour)
             }
         }
         return
@@ -263,11 +270,7 @@ private fun ExpressiveStatusClockPill(
             }
 
             if (showClock) {
-                Text(
-                    text = clockText,
-                    style = HearthEmphasizedType.clockPill,
-                    color = cs.onSurface,
-                )
+                ClockText(clock24Hour = clock24Hour)
             }
         }
     }

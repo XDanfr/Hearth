@@ -68,7 +68,9 @@ import cc.xdan.materialtv.ui.theme.LocalReduceMotion
 import cc.xdan.materialtv.ui.theme.emphasized
 import cc.xdan.materialtv.ui.theme.flex
 import cc.xdan.materialtv.ui.theme.seasonalSnowCap
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
@@ -166,9 +168,21 @@ internal fun WatchSpotlightCarousel(
                         var useFallback by remember(item.id, item.posterUri) { mutableStateOf(false) }
                         val activeArt = if (useFallback) item.fallbackPosterUri else item.posterUri
                         if (!activeArt.isNullOrBlank()) {
+                            val context = LocalContext.current
+                            val imageRequest = remember(context, activeArt) {
+                                ImageRequest.Builder(context)
+                                    .data(activeArt)
+                                    .size(960, 540)
+                                    .crossfade(false)
+                                    .allowHardware(true)
+                                    .build()
+                            }
+                            val scrimBrush = remember {
+                                Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.84f))
+                            }
                             WatchNextArtworkPlaceholder(item)
                             AsyncImage(
-                                model = activeArt,
+                                model = imageRequest,
                                 contentDescription = item.title,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop,
@@ -185,7 +199,7 @@ internal fun WatchSpotlightCarousel(
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.84f))),
+                                    .background(scrimBrush),
                             )
                         } else {
                             WatchNextArtworkPlaceholder(item)

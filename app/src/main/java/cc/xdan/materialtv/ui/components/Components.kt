@@ -4,19 +4,20 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,8 +36,8 @@ const val PRESS_DELAY_MS = 100L
 
 /**
  * Expressive 60fps D-pad focus emphasis tuned for Android TV & Fire TV GPUs:
- * - `HearthMotion.fastSpatial` spring scale (respects Reduce Motion)
- * - `HearthMotion.effects` spring focus-ring color
+ * - `HearthMotion.fastSpatial` spring scale read in `graphicsLayer` (zero recomposition per frame)
+ * - `HearthMotion.effects` spring focus-ring color drawn in `drawWithContent` (zero recomposition per frame)
  * - Cached RoundedCornerShape + optical nested inner radius (`outer - padding`)
  * - Constant 3.dp border padding so focus never triggers relayout jitter
  */
@@ -49,12 +50,12 @@ fun Modifier.focusEmphasis(
     ringColor: Color = MaterialTheme.colorScheme.primary,
 ): Modifier {
     val reduced = LocalReduceMotion.current
-    val s by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (focused) scale else 1f,
         animationSpec = HearthMotion.fastSpatial(reduced),
         label = "focusScale",
     )
-    val outline by animateColorAsState(
+    val outlineState = animateColorAsState(
         targetValue = if (focused) ringColor else Color.Transparent,
         animationSpec = HearthMotion.effects(reduced),
         label = "focusOutline",
@@ -64,10 +65,22 @@ fun Modifier.focusEmphasis(
     val innerShape = remember(corner) { RoundedCornerShape(HearthShapes.nestedRadius(corner, 3.dp)) }
     return this
         .graphicsLayer {
+            val s = scaleState.value
             scaleX = s
             scaleY = s
         }
-        .border(3.dp, outline, outerShape)
+        .drawWithContent {
+            drawContent()
+            val c = outlineState.value
+            if (c.alpha > 0.005f) {
+                val strokePx = 3.dp.toPx()
+                drawOutline(
+                    outline = outerShape.createOutline(size, layoutDirection, this),
+                    color = c,
+                    style = Stroke(width = strokePx),
+                )
+            }
+        }
         .padding(3.dp)
         .clip(innerShape)
 }
@@ -84,22 +97,34 @@ fun Modifier.focusEmphasisShape(
     ringColor: Color = MaterialTheme.colorScheme.primary,
 ): Modifier {
     val reduced = LocalReduceMotion.current
-    val s by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (focused) scale else 1f,
         animationSpec = HearthMotion.fastSpatial(reduced),
         label = "focusShapeScale",
     )
-    val outline by animateColorAsState(
+    val outlineState = animateColorAsState(
         targetValue = if (focused) ringColor else Color.Transparent,
         animationSpec = HearthMotion.effects(reduced),
         label = "focusShapeOutline",
     )
     return this
         .graphicsLayer {
+            val s = scaleState.value
             scaleX = s
             scaleY = s
         }
-        .border(2.5.dp, outline, shape)
+        .drawWithContent {
+            drawContent()
+            val c = outlineState.value
+            if (c.alpha > 0.005f) {
+                val strokePx = 2.5.dp.toPx()
+                drawOutline(
+                    outline = shape.createOutline(size, layoutDirection, this),
+                    color = c,
+                    style = Stroke(width = strokePx),
+                )
+            }
+        }
         .padding(2.5.dp)
         .clip(shape)
 }

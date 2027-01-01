@@ -87,6 +87,7 @@ import cc.xdan.materialtv.ui.theme.HearthMotion
 import cc.xdan.materialtv.ui.theme.LocalReduceMotion
 import cc.xdan.materialtv.ui.theme.ProvideSeasonalSnow
 import cc.xdan.materialtv.ui.theme.SeasonalSnowOverlay
+import cc.xdan.materialtv.ui.theme.SeasonalSnowPalette
 import cc.xdan.materialtv.ui.theme.seasonalSnowPalette
 import cc.xdan.materialtv.ui.widgets.WidgetAction
 import cc.xdan.materialtv.ui.widgets.WidgetDashboardNav
@@ -1102,15 +1103,21 @@ fun LauncherScreen(
 
     val cs = MaterialTheme.colorScheme
     val reduced = LocalReduceMotion.current
-    val snowPalette = seasonalSnowPalette(
-        primary = cs.primary,
-        secondary = cs.secondary,
-        tertiary = cs.tertiary,
-        primaryContainer = cs.primaryContainer,
-        onSurface = cs.onSurface,
-        background = cs.background,
-        surfaceContainerLowest = cs.surfaceContainerLowest,
-    )
+    val snowPalette = if (settings.seasonalTouches) {
+        remember(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.onSurface, cs.background, cs.surfaceContainerLowest) {
+            seasonalSnowPalette(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                primaryContainer = cs.primaryContainer,
+                onSurface = cs.onSurface,
+                background = cs.background,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+            )
+        }
+    } else {
+        SeasonalSnowPalette.Empty
+    }
 
     CompositionLocalProvider(LocalPressPulse provides pressPulse) {
         ProvideSeasonalSnow(

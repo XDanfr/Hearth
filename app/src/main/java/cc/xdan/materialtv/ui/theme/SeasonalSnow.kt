@@ -626,8 +626,8 @@ fun ProvideSeasonalSnow(
             initialPalette = palette,
         )
     }
-    SideEffect {
-        if (state.enabled) {
+    if (state.enabled) {
+        SideEffect {
             state.palette = palette
         }
     }
